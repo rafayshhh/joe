@@ -12,6 +12,12 @@ GROUPS = {
     "ouw": 8,
     "eiy": 6,
     "a": 1,
+    "r": 13,
+    "l": 14,
+    "sz": 15,
+    "j": 16,
+    "tdn": 19,
+    "kg": 20,
     "بمپबमप": 21,
     "فफ": 18,
     "وओऊउ": 8,
@@ -21,13 +27,32 @@ GROUPS = {
 CODES = {letter: code for letters, code in GROUPS.items() for letter in letters}
 
 
+_PAIRS = {
+    "igh": 11,
+    "ph": 18,
+    "sh": 16,
+    "ch": 16,
+    "th": 17,
+    "ng": 20,
+    "ee": 6,
+    "ea": 6,
+    "oo": 7,
+    "ou": 9,
+    "oi": 10,
+    "oy": 10,
+}
+_PARTS = re.compile("|".join(_PAIRS) + r"|[^\W_]")
+
+
 def _shapes(word):
-    parts = re.findall(r"ph|oo|ee|ou|[a-z]|[^\W_]", word.casefold())
+    parts = _PARTS.findall(word.casefold())
     if len(parts) > 3 and parts[-1] == "e" and parts[-2] not in ("e", "l"):
         parts.pop()
+        if parts[-2] == "i":
+            parts[-2] = "igh"
     codes = []
     for part in parts:
-        code = 18 if part == "ph" else CODES.get(part[0], 12)
+        code = _PAIRS.get(part, CODES.get(part, 12))
         if not codes or code != codes[-1]:
             codes.append(code)
     return codes or [1]
@@ -48,7 +73,7 @@ def word_samples(boundaries, fps):
                     break
                 del events[t]
         codes = _shapes(word)
-        weights = [1.6 if code in (1, 6, 8) else 1 for code in codes]
+        weights = [1.6 if code in (1, 6, 7, 8, 9, 10, 11) else 1 for code in codes]
         scale = (end - start) / sum(weights)
         elapsed = 0
         for code, weight in zip(codes, weights, strict=True):

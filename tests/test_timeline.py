@@ -43,6 +43,30 @@ class TimelineTests(unittest.TestCase):
         self.assertEqual(line.at(1400), REST)
         self.assertEqual(line.at(1480), REST)
 
+    def test_vowels_change_shape_within_one_timed_cue(self):
+        for code in (9, 10, 11):
+            line = Timeline(Path(), 500, 3, ((0, code), (400, 21)))
+            first = line.at(65)
+            second = line.at(285)
+            self.assertLess(second[0], first[0])
+            self.assertGreater(second[1 if code == 9 else 2], 0.75)
+            self.assertEqual(line.at(400), REST)
+            self.assertEqual(line.sample(3, 285, "playing"), second)
+            self.assertEqual(line.sample(3, 355, "paused"), second)
+
+    def test_edge_consonants_and_vowels(self):
+        for word, expected in (
+            ("five", [18, 11, 18]),
+            ("boy", [21, 10]),
+            ("light", [14, 11, 19]),
+            ("mouth", [21, 9, 17]),
+            ("ship", [16, 6, 21]),
+        ):
+            with self.subTest(word=word):
+                line = word_samples([(0, 0.5, word)], 75).timeline
+                self.assertEqual(list(line.codes.values()), expected + [0])
+                self.assertEqual(line.at(500), REST)
+
     def test_invalid_cues(self):
         with self.assertRaises(ValueError):
             Timeline(Path("fixture.wav"), 100, 1, ((180, 21),))

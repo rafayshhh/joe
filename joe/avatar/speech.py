@@ -7,18 +7,48 @@ from pathlib import Path
 REST = (0.0, 0.0, 0.0, 0.0)
 
 
+# Microsoft English viseme IDs. Each pose controls jaw, rounding, spread
+# and lip-to-teeth contact. Keep bilabials fully sealed even between vowels.
+_TARGETS = (
+    REST,
+    (0.84, 0.00, 0.22, 0.0),  # ah
+    (0.94, 0.05, 0.00, 0.0),
+    (0.74, 0.63, 0.00, 0.0),
+    (0.55, 0.00, 0.65, 0.0),
+    (0.37, 0.40, 0.00, 0.0),
+    (0.36, 0.00, 1.00, 0.0),  # ee
+    (0.36, 1.00, 0.00, 0.0),  # w, oo
+    (0.65, 1.00, 0.00, 0.0),
+    (0.87, 0.08, 0.00, 0.0),  # ow
+    (0.68, 0.86, 0.00, 0.0),  # oy
+    (0.84, 0.00, 0.18, 0.0),  # eye
+    (0.30, 0.00, 0.08, 0.0),
+    (0.29, 0.46, 0.00, 0.0),  # r
+    (0.32, 0.00, 0.32, 0.0),  # l
+    (0.15, 0.00, 0.65, 0.0),  # s, z
+    (0.24, 0.65, 0.00, 0.0),  # sh, ch
+    (0.21, 0.00, 0.40, 0.0),  # th
+    (0.12, 0.00, 0.25, 1.0),  # f, v
+    (0.20, 0.00, 0.20, 0.0),
+    (0.35, 0.10, 0.00, 0.0),
+    REST,
+)
+_GLIDES = {9: 7, 10: 6, 11: 6}
+
+
 def target(code):
-    if code in (0, 21):
-        return REST
-    if code == 18:
-        return (0.12, 0.0, 0.25, 1.0)
-    if code in (7, 8, 10, 16, 17):
-        return (0.65 if code == 8 else 0.43, 1.0, 0.0, 0.0)
-    if code in (1, 2, 3, 9, 11):
-        return (0.86, 0.22 if code == 3 else 0.0, 0.1, 0.0)
-    if code in (4, 6):
-        return (0.4, 0.0, 1.0, 0.0)
-    return (0.23, 0.0, 0.35, 0.0)
+    return _TARGETS[code] if 0 <= code < len(_TARGETS) else _TARGETS[12]
+
+
+def _vowel_pose(code, phase):
+    start = target(code)
+    if code not in _GLIDES:
+        return start
+    # Keep both halves of the vowel inside its original playback cue.
+    u = min(1.0, max(0.0, (phase - 0.15) / 0.55))
+    mix = u * u * (3 - 2 * u)
+    end = target(_GLIDES[code])
+    return tuple(a + (b - a) * mix for a, b in zip(start, end, strict=True))
 
 
 @dataclass
@@ -83,7 +113,11 @@ class Timeline:
         return tuple(
             blend(a, b, 1.25 if n == 1 else 1)
             for n, (a, b) in enumerate(
-                zip(target(code), target(following), strict=True)
+                zip(
+                    _vowel_pose(code, (ms - start) / (end - start)),
+                    target(following),
+                    strict=True,
+                )
             )
         )
 
