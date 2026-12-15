@@ -1,0 +1,36 @@
+{
+  "version": 2,
+  "projection": "pixel-layers",
+  "size": 120,
+  "texture": "tailor.png",
+  "sha256": "9339cbc9f27366c0e19287b21b8e3ca9e651f39cc0b28c9b2c085d53966c63e9",
+  "eyes": [
+    [
+      50,
+      48
+    ],
+    [
+      70,
+      48
+    ]
+  ],
+  "eye_width": 12,
+  "nose": [
+    60,
+    59
+  ],
+  "mouth": [
+    60,
+    69
+  ],
+  "lip_width": 16,
+  "chin": [
+    60,
+    83
+  ],
+  "neck": [
+    60,
+    89
+  ],
+  "jaw_travel": 3
+}
