@@ -93,6 +93,18 @@ class PixelTests(unittest.TestCase):
         self.assertEqual(face.render(Pose(), 100).width(), 480)
         self.assertEqual(face.render(Pose(), 3), rest)
 
+    def test_lip_motion_between_source_pixels(self):
+        face = PixelSurface(Portrait.load(PACK))
+
+        def lips(pose):
+            return face.render(pose, 3).copy(144, 195, 72, 33)
+
+        # Each pair previously snapped to the same source-pixel shape.
+        self.assertNotEqual(lips(Pose(round=0.04)), lips(Pose(round=0.1)))
+        self.assertNotEqual(lips(Pose(jaw=0.38)), lips(Pose(jaw=0.44)))
+        self.assertNotEqual(lips(Pose(contact=1)), lips(Pose()))
+        self.assertEqual(lips(Pose()), lips(Pose(jaw=target(21)[0])))
+
     def test_no_automatic_nod_on_listening_entry(self):
         motion = Motion(22)
         motion.mode = Mode.LISTENING

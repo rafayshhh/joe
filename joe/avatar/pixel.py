@@ -37,12 +37,13 @@ class PixelSurface:
         dy = round(d * s * (-p.pitch * 43 - p.breath * 0.19))
         shoulder = -round(d * s * p.breath * 0.32)
         drop = round(d * p.jaw * r["jaw_travel"])
-        height = max(round(p.contact), round(p.jaw * r["jaw_travel"] * 1.65))
+        height = round(d * max(p.contact, p.jaw * r["jaw_travel"] * 1.65))
         width = max(
-            2, round(r["lip_width"] * (1 - 0.48 * p.round + 0.21 * p.spread) / 2)
+            2 * d, round(d * r["lip_width"] * (1 - 0.48 * p.round + 0.21 * p.spread) / 2)
         )
-        smile = round(p.smile * 2 * s)
-        teeth = round(max(p.contact, min(1, p.jaw * 2 + p.spread)) * (1 - p.round) * s)
+        smile = round(d * p.smile * 2 * s)
+        enamel = max(p.contact, min(1, p.jaw * 2 + p.spread))
+        teeth = round(d * enamel * (1 - p.round) * s)
         eyes = tuple(self._eye_pose(p, i, d) for i in range(2))
         tilt = round(d * max(-2, min(2, p.tilt))) / d
         key = d, dx, dy, tilt, shoulder, drop, height, width, smile, teeth, eyes
@@ -62,7 +63,7 @@ class PixelSurface:
             q.translate(dx, dy)
             q.scale(d, d)
             if tilt:
-                # Fixed whole-degree steps avoid shimmer between gestures.
+                # Grid-aligned steps avoid shimmer between gestures.
                 cx, cy = r["nose"]
                 q.translate(cx, cy)
                 q.rotate(tilt)
@@ -84,7 +85,9 @@ class PixelSurface:
             q.restore()
             for i, eye in enumerate(eyes):
                 self._eye(q, i, d, *eye)
-            self._lips(q, mx, my, width, height, smile, teeth)
+            q.translate(mx, my)
+            q.scale(1 / d, 1 / d)
+            self._lips(q, d, width, height, smile, teeth)
         finally:
             q.end()
         self.last_key, self.frame = key, frame
@@ -133,19 +136,24 @@ class PixelSurface:
         q.fillRect(left + 2 * s, 2 * s, w // 2, s, LIP)
         q.restore()
 
-    def _lips(self, q, x, y, w, h, smile, teeth):
-        s = max(1, round(self.scale))
-        # Taper the corners independently from the opening and lip contact.
-        for u in range(-w, w):
-            t = abs((u + 0.5) / w)
+    def _lips(self, q, d, w, h, smile, teeth):
+        s = max(1, round(self.scale)) * d
+        # Keep the middle columns as chunky as the artwork. Only the outer
+        # columns change width as the lips round. The opening moves with the jaw.
+        for u in range(0, w, d):
+            width = min(d, w - u)
+            t = (u + width / 2) / w
             arch = 1 - t * t
-            top = y - round(smile * t * t) - round(0.22 * h * arch)
+            top = -round(smile * t * t) - round(0.22 * h * arch)
             gap = round(h * arch)
-            q.fillRect(x + u, top - s, 1, s, LIP)
-            q.fillRect(x + u, top, 1, max(s, gap), CAVITY)
-            if gap and t < 0.73 and teeth:
-                q.fillRect(x + u, top, 1, min(gap, teeth), WHITE if t < 0.45 else SHADE)
-            if gap >= 3 * s:
-                q.fillRect(x + u, top + gap - s, 1, s, TONGUE)
-            if t < 0.6:
-                q.fillRect(x + u, top + max(s, gap), 1, s, LIGHT if t < 0.33 else LIP)
+            for x in (u, -u - width):
+                q.fillRect(x, top - s, width, s, LIP)
+                q.fillRect(x, top, width, max(s, gap), CAVITY)
+                if gap and t < 0.73 and teeth:
+                    color = WHITE if t < 0.45 else SHADE
+                    q.fillRect(x, top, width, min(gap, teeth), color)
+                if gap >= 3 * s:
+                    q.fillRect(x, top + gap - s, width, s, TONGUE)
+                if t < 0.6:
+                    color = LIGHT if t < 0.33 else LIP
+                    q.fillRect(x, top + max(s, gap), width, s, color)
