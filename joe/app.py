@@ -199,6 +199,9 @@ def run(autostart: bool = False) -> int:
         config=config,
         usage_tracker=runner.brain.usage,
     )
+    dashboard.studio.applied.connect(window.apply_display)
+    app.aboutToQuit.connect(dashboard.studio.shutdown)
+    machine.state_changed.connect(lambda state: dashboard.studio.set_busy(state is not State.SLEEPING))
     hw_dialog = HardwareDiagnosticDialog()
     onboarding = OnboardingWindow()
     ink_overlay = InkOverlay()
@@ -288,7 +291,7 @@ def run(autostart: bool = False) -> int:
         wake_word = services.get("wake_word")
         if sounds is None or wake_word is None:
             return
-        if sounds.is_playing or wake_word.muted or machine.state is not State.SLEEPING:
+        if dashboard.studio.current or sounds.is_playing or wake_word.muted or machine.state is not State.SLEEPING:
             return
         wake_word.resume()
 
@@ -750,6 +753,9 @@ def run(autostart: bool = False) -> int:
         if services.get("ready"):
             return
         wake_word = WakeWordListener(config, parent=app)
+        dashboard.studio.audition.connect(
+            lambda active: wake_word.pause() if active else QTimer.singleShot(AUDIO_TAIL_MS, resume_wake_word)
+        )
         dashboard._mic_test_begin = wake_word.pause
         dashboard._mic_test_wait = lambda: wake_word.wait_until_paused(2.0)
         dashboard._mic_test_end = lambda: (

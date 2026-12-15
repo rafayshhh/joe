@@ -1,4 +1,4 @@
-"""Crimson Dashboard for Joe: 8-tab sidebar terminal."""
+"""Crimson Dashboard for Joe: desktop controls and diagnostics."""
 
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ from joe.core.history_db import HistoryDB
 from joe.core.memory import MemoryStore
 from joe.core.providers import DEFAULT_MODELS, NVIDIA_FREE_MODELS
 from joe.ui import theme
+from joe.ui.studio import HologramStudio
 from joe.voice.speech import list_input_devices, open_rate_for_device, portaudio_lock, resolve_device, sounddevice
 
 log = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ DASHBOARD_HEIGHT = 620
 
 SIDEBAR_TABS: tuple[str, ...] = (
     "Overview",
+    "Hologram Studio",
     "Chat History",
     "Memory",
     "Storage",
@@ -58,21 +60,18 @@ SIDEBAR_TABS: tuple[str, ...] = (
 
 _DASHBOARD_STYLE = f"""
 QWidget#dashboardRoot {{
-    background: rgba(10, 10, 14, 245);
-    border: 2px solid {theme.ACCENT};
+    background: {theme.BACKGROUND};
+    border: 1px solid {theme.BORDER};
     border-radius: 14px;
 }}
 QLabel#dashTitle {{
-    color: {theme.ACCENT};
-    font-family: 'Consolas', 'Cascadia Mono', monospace;
-    font-size: 13px;
-    font-weight: bold;
-    letter-spacing: 2px;
+    color: {theme.TEXT};
+    font: bold 24px Georgia;
 }}
 QLabel#dashSub {{
-    color: {theme.BORDER};
-    font-family: 'Consolas', 'Cascadia Mono', monospace;
-    font-size: 10px;
+    color: {theme.TEXT_DIM};
+    font-family: 'Segoe UI';
+    font-size: 12px;
     letter-spacing: 1px;
 }}
 QFrame#sidebar {{
@@ -87,9 +86,8 @@ QPushButton#navBtn {{
     border-radius: 7px;
     padding: 9px 12px;
     text-align: left;
-    font-family: 'Consolas', 'Cascadia Mono', monospace;
-    font-size: 11px;
-    letter-spacing: 0.5px;
+    font-family: 'Segoe UI';
+    font-size: 13px;
 }}
 QPushButton#navBtn:hover {{
     color: {theme.TEXT};
@@ -97,8 +95,8 @@ QPushButton#navBtn:hover {{
     background: rgba(255, 59, 78, 0.08);
 }}
 QPushButton#navBtn:checked {{
-    background: rgba(225, 29, 72, 0.20);
-    color: {theme.ACCENT};
+    background: {theme.BORDER};
+    color: {theme.TEXT};
     border: 1px solid {theme.BORDER};
     font-weight: bold;
 }}
@@ -246,7 +244,7 @@ class DashboardWindow(QWidget):
             | Qt.WindowType.WindowStaysOnTopHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-        self.setWindowTitle("JOE // FORENSIC TERMINAL")
+        self.setWindowTitle("Joe")
         self.resize(DASHBOARD_WIDTH, DASHBOARD_HEIGHT)
 
         self._build_ui()
@@ -273,9 +271,9 @@ class DashboardWindow(QWidget):
         header = QHBoxLayout()
         title_box = QVBoxLayout()
         title_box.setSpacing(1)
-        title = QLabel("JOE", root)
+        title = QLabel("Joe", root)
         title.setObjectName("dashTitle")
-        sub = QLabel("System, Memory & Forensics", root)
+        sub = QLabel("Desktop companion", root)
         sub.setObjectName("dashSub")
         title_box.addWidget(title)
         title_box.addWidget(sub)
@@ -308,7 +306,9 @@ class DashboardWindow(QWidget):
 
         self._stack = QStackedWidget(root)
 
+        self.studio = HologramStudio(self._config or Config(), root)
         pages = {
+            "Hologram Studio": self.studio,
             "Overview": self._build_overview_page(root),
             "Chat History": self._build_chat_page(root),
             "Memory": self._build_memory_page(root),
@@ -546,9 +546,11 @@ class DashboardWindow(QWidget):
                 "forensic_inspect", str(self._forensics_scan_combo.currentData() or "")
             )
         )
-        top.addWidget(self._forensics_scan_combo)
-        top.addWidget(run_scan_btn)
         lay.addLayout(top)
+        scan_row = QHBoxLayout()
+        scan_row.addWidget(self._forensics_scan_combo, 1)
+        scan_row.addWidget(run_scan_btn)
+        lay.addLayout(scan_row)
 
         self._forensics_list = QListWidget(page)
         self._forensics_list.setWordWrap(True)

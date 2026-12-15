@@ -12,6 +12,10 @@ Joe brings a voice interface, local history and desktop actions into a draggable
 - Say “Joe, write for me” with an editor focused. Use “stop writing” to finish. Dictation uses Unicode keyboard events. Some applications reject simulated input.
 - Browser automation opens a separate Chromium window and reuses its tab. Avoid unsaved work in that tab. Quit Joe to close the automation session.
 
+## Hologram Studio
+
+Open **Dashboard → Hologram Studio**. Choose an expression under the preview. Test a phrase with offline Windows speech or choose Edge to send the sample online. Preview playback stops when you leave the tab. Save to desktop applies the character, size, opacity, motion, lip sync and performance preferences. Drag Joe to reposition him. The preview reports Qt paint events and smoothed paint cost. Actual display refresh depends on your hardware.
+
 ## Face and voice
 
 Joe uses an original transparent pixel character by default. The head, shoulders, eyes, brows, jaw and lips respond to attention and playback. Use 240 or 360 px for integer scaling at 100% display scale. Movement is stepped at this resolution, with small head shifts and a frontal gaze. Set `hologram.avatar` to `portrait` in config.json for the alternate renderer.

@@ -158,6 +158,7 @@ class PortraitWidget(QWidget):
         self.motion.react(Mode.CONCERNED, time.monotonic() - self.began)
 
     def paintEvent(self, event):
+        paint_started = time.perf_counter()
         start = time.monotonic()
         if self.surface is None:
             self.set_display_size(self.width())
@@ -175,7 +176,7 @@ class PortraitWidget(QWidget):
         painter.drawImage(self.rect(), frame)
         painter.end()
         self.frames += 1
-        self.cost = 0.9 * self.cost + 0.1 * (time.monotonic() - start) * 1000
+        self.cost = 0.9 * self.cost + 0.1 * (time.perf_counter() - paint_started) * 1000
         floor = self.interval
         if self.mouth == REST:
             if dormant:

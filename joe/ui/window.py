@@ -9,6 +9,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import os
+from dataclasses import replace
 
 from PyQt6.QtCore import QPoint, Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QCursor, QMouseEvent
@@ -207,6 +208,19 @@ class JoeWindow(QWidget):
         self._exclude_from_capture = bool(enabled)
         self._apply_win32_flags()
 
+    def apply_display(self, portrait, settings, size):
+        self._config = replace(self._config, hologram=settings, sprite_size=size)
+        if isinstance(self._hologram, PortraitWidget):
+            self._hologram.configure(settings)
+            self._hologram.select(portrait)
+            if not settings.lip_sync:
+                self._hologram.set_speaking(False)
+        if settings.cursor_tracking and self.isVisible():
+            self._cursor_timer.start()
+        else:
+            self._cursor_timer.stop()
+        self._resize_avatar(size)
+
     def set_compact_mode(self, compact: bool) -> None:
         self._compact_mode = bool(compact)
         size = int(self._config.sprite_size * 0.58) if self._compact_mode else self._config.sprite_size
@@ -373,6 +387,10 @@ class JoeWindow(QWidget):
         new_size = max(160, min(420, self.width() + step))
         if new_size == self.width():
             return
+        self._resize_avatar(new_size)
+        event.accept()
+
+    def _resize_avatar(self, new_size):
         old_bottom_right = self.frameGeometry().bottomRight()
         self._compact_mode = False
         self.setFixedSize(new_size, new_size)
@@ -388,7 +406,6 @@ class JoeWindow(QWidget):
             new_y = max(area.top(), min(new_y, area.bottom() - new_size + 1))
         self.move(new_x, new_y)
         self._sync_satellites()
-        event.accept()
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:

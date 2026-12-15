@@ -88,7 +88,7 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
             self.assertTrue(mem.delete_open_loop(0))
             self.assertEqual(mem.facts(), [])
 
-    def test_dashboard_8_tabs_and_chat_window_load_history(self) -> None:
+    def test_dashboard_tabs_and_chat_window_load_history(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cfg = Config(root=root)
@@ -100,7 +100,8 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
 
             dash = DashboardWindow(db, mem, config=cfg)
             self.assertEqual(tuple(dash._nav_buttons.keys()), SIDEBAR_TABS)
-            self.assertEqual(dash._stack.count(), 8)
+            self.assertEqual(dash._stack.count(), len(SIDEBAR_TABS))
+            self.assertIn("Hologram Studio", SIDEBAR_TABS)
             dash.refresh()
             dash.switch_tab("Chat History")
             self.assertGreaterEqual(dash._conv_list.count(), 3)

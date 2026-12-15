@@ -99,3 +99,19 @@ QPushButton {{
 }}
 QPushButton:hover {{ background: {ACCENT}; color: {BACKGROUND}; }}
 """
+
+STUDIO_STYLE = f"""
+QLabel, QCheckBox {{ color: {TEXT}; font: 13px "Segoe UI"; }}
+QLabel#studioTitle {{ font: bold 24px Georgia; }}
+QLabel#readout {{ color: {TEXT_DIM}; font: 12px Consolas; }}
+QFrame#stage {{ background: {OBSIDIAN_CARD}; border: 1px solid {BORDER_SUBTLE}; border-radius: {RADIUS}px; }}
+QComboBox, QSpinBox, QLineEdit, QPushButton {{
+  background: {BACKGROUND_ALT}; color: {TEXT}; font: 13px "Segoe UI";
+  padding: 5px 9px; border: 1px solid #65404a; border-radius: 6px; min-height: 18px;
+}}
+QComboBox QAbstractItemView {{ background: {OBSIDIAN_CARD}; color: {TEXT}; selection-background-color: {BORDER}; }}
+QCheckBox::indicator:unchecked {{ background: {BACKGROUND_ALT}; border: 1px solid {TEXT_DIM}; border-radius: 3px; }}
+QPushButton#primary {{ background: {BORDER}; border-color: {ACCENT}; font-weight: bold; }}
+QPushButton:hover, QSpinBox:focus, QLineEdit:focus, QComboBox:focus, QPushButton:focus {{ border-color: {ACCENT}; }}
+QPushButton:disabled {{ color: {TEXT_DIM}; background: {OBSIDIAN_CARD}; }}
+"""
