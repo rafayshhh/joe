@@ -10,6 +10,8 @@ With the project requirements installed, Windows PowerShell 5.1 and a US English
 
 Space interrupts speech and returns to listening. Press Space again for replay or Esc to close. Synthesis runs locally before the window opens. Policy restrictions or a voice without viseme events can prevent startup.
 
+The lab selects Qt's Windows media backend by default. The default FFmpeg backend reported playback with a stationary clock during an offscreen trial. An explicit QT_MEDIA_BACKEND setting takes precedence. If speech stalls, check the selected audio device and backend.
+
 For a repeatable render without speaker playback, choose an empty output directory. Reusing the directory replaces the generated files.
 
 ```powershell

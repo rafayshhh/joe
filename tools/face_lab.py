@@ -3,8 +3,10 @@
 import argparse
 import json
 import math
+import os
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 import wave
@@ -13,6 +15,11 @@ from pathlib import Path
 import imageio_ffmpeg
 import psutil
 from face_rig import Track, render
+
+# Choose before QApplication initializes the multimedia integration. Respect
+# explicit backend overrides and leave the desktop application's settings alone.
+if sys.platform == "win32":
+    os.environ.setdefault("QT_MEDIA_BACKEND", "windows")
 from PyQt6.QtCore import Qt, QTimer, QUrl
 from PyQt6.QtGui import QColor, QImage, QPainter
 from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
