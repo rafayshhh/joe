@@ -4,6 +4,20 @@ Joe brings a voice interface, local history and desktop actions into a draggable
 
 [Pixel character and rig](assets/pixel/README.md) · [Alternative portrait](assets/portrait/README.md)
 
+## First launch on Windows
+
+Follow the [setup guide](SETUP_GUIDE.md) to create a Python 3.12 virtual environment and install dependencies. Review the microphone and provider settings before enabling online services. Once setup is complete, run the command below from the repository root.
+
+```powershell
+.\.venv\Scripts\python.exe main.py
+```
+
+1. Open the tray menu and confirm that the dashboard opens.
+2. In **Hologram Studio**, preview an expression with offline Windows speech to check animation and playback separately from cloud chat.
+3. To try dictation, focus a blank document first. Review the text there before using dictation in another application.
+
+Restart Joe after changing audio or provider settings. For a problem with voice input, check the selected microphone before adjusting the wake phrase or noise reduction.
+
 ## Using Joe
 
 - Say **Joe** or **Hey Joe**, or press F9 or Ctrl+Space. Use the tray for chat and settings.
