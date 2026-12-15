@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "projection": "frontal-relief",
+  "size": 1254,
+  "texture": "neutral.png",
+  "sha256": "1e1b89479d831cc42d0004b827083d14e1b5c86e1c72350e229a59ac165fedd1",
+  "eyes": [
+    [
+      528,
+      436
+    ],
+    [
+      738,
+      436
+    ]
+  ],
+  "mouth": [
+    639,
+    673
+  ],
+  "nose": [
+    637,
+    553
+  ],
+  "chin": [
+    635,
+    850
+  ],
+  "neck": [
+    632,
+    953
+  ],
+  "lip_width": 174
+}
