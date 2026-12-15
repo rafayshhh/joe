@@ -63,14 +63,12 @@ _HALLUCINATION_PHRASES = frozenset({
     "amara org",
     "mbc",
     "you",
-    "bye",
-    "thank you",
 })
 
 
 def is_whisper_hallucination(text: str) -> bool:
     """Return True if Whisper output matches a known silence/noise hallucination."""
-    cleaned = normalise(text)
+    cleaned = " ".join(re.findall(r"\w+", text.casefold()))
     if not cleaned:
         return True
     if cleaned in _HALLUCINATION_PHRASES:
@@ -102,23 +100,29 @@ def is_hint_echo(text: str, phrases: tuple[str, ...]) -> bool:
     "Joe, Organize my Downloads, Valorant kholo, Spotify chalao") are also
     caught and discarded.
     """
+    # Command normalization strips greetings and wake phrases. Never discard
+    # ordinary replies such as "yes", "hello" or "okay" on that basis.
     words = normalise(text).split()
     if not words:
-        return True
-    norm_phrases = [normalise(phrase) for phrase in phrases if normalise(phrase)]
-    vocabulary: set[str] = set()
-    for norm_p in norm_phrases:
-        vocabulary.update(norm_p.split())
+        raw = " ".join(re.findall(r"\w+", text.casefold()))
+        return raw in {"", "joe", "hey joe", "hello joe", "hi joe", "okay joe", "ok joe"}
+    hints = {tuple(normalise(p).split()) for p in phrases}
+    hints.discard(())
+    vocabulary = {word for phrase in hints for word in phrase}
 
-    # Catch multi-phrase prompt echoes (e.g., 2+ hint phrases or repeated hint chunks).
-    lowered_norm = " ".join(words)
-    phrase_hits = sum(1 for p in norm_phrases if p in lowered_norm)
-    if phrase_hits >= 2:
-        return True
+    # Count distinct spans, not substrings or shorter names nested in a hint.
+    hits = 0
+    index = 0
+    while index < len(words):
+        span = max((len(p) for p in hints if tuple(words[index : index + len(p)]) == p), default=0)
+        if span:
+            hits += 1
+            if hits >= 2:
+                return True
+        index += max(1, span)
 
     if len(words) > 3:
-        vocab_hits = sum(1 for w in words if w in vocabulary)
-        return vocab_hits >= max(4, int(len(words) * 0.75)) and len(set(words)) < len(words)
+        return False
 
     if any(word not in vocabulary for word in words):
         return False
@@ -150,18 +154,15 @@ class GroqTranscriber:
             log.warning("%s is not set, using local speech", KEY_ENV)
             return CloudResult(None, "missing-key")
 
-        lang_hint = (settings.language_hint or "").strip() or None
+        lang_hint = (settings.language_hint or "").strip().lower() or None
+        if lang_hint == "auto":
+            lang_hint = None
         audio_seconds = float(audio.size) / max(1, int(sample_rate))
         t0 = time.monotonic()
         path: Path | None = None
         try:
             path = self._write_wav(audio, sample_rate)
             status, text = self._post(path, key, language=lang_hint)
-            if status == 200 and text and _has_arabic_script(text) and lang_hint != "en":
-                log.info("Transcript contains Arabic script, retrying with language en")
-                retry_status, retry = self._post(path, key, language="en")
-                if retry_status == 200 and retry:
-                    text = retry
         except requests.RequestException as exc:
             self._usage.record_groq_stt(
                 model=settings.model,
@@ -200,7 +201,12 @@ class GroqTranscriber:
             log.info("Discarding likely noise transcript")
             return CloudResult("", "hallucination")
 
-        if _has_arabic_script(text) and self._config.llm.enabled:
+        if (
+            settings.romanize_with_gemini
+            and self._config.llm.enabled
+            and self._config.llm.provider == "gemini"
+            and _has_arabic_script(text)
+        ):
             roman = _romanize(text, self._config.llm.model, root=self._config.root)
             if roman:
                 text = roman
@@ -230,7 +236,10 @@ class GroqTranscriber:
         if response.status_code != 200:
             return response.status_code, None
         try:
-            text = str(response.json().get("text", "")).strip()
+            payload = response.json()
+            if not isinstance(payload, dict) or not isinstance(payload.get("text"), str):
+                return response.status_code, None
+            text = payload["text"].strip()
         except ValueError:
             return response.status_code, None
         return response.status_code, text

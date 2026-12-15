@@ -303,6 +303,7 @@ class SttSettings:
     daily_warn_at: int = 1800
     log_transcripts: bool = False
     prompt_phrases: tuple[str, ...] = DEFAULT_STT_PHRASES
+    romanize_with_gemini: bool = False
 
     @property
     def prompt(self) -> str:
@@ -627,6 +628,7 @@ def load_config(root: Path = PROJECT_ROOT) -> Config:
         daily_warn_at=_int(stt_data, "daily_warn_at", SttSettings.daily_warn_at),
         log_transcripts=_bool(stt_data, "log_transcripts", SttSettings.log_transcripts),
         prompt_phrases=_str_sequence(stt_data.get("prompt_phrases"), DEFAULT_STT_PHRASES),
+        romanize_with_gemini=stt_data.get("romanize_with_gemini") is True,
     )
 
     tts_data = _as_dict(data.get("tts"))

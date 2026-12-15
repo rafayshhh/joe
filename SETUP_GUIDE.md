@@ -17,6 +17,10 @@ For optional browser automation, run `.\.venv\Scripts\python.exe -m playwright i
 3. Check voice and microphone settings. Online recognition and synthesis can send recordings or text to a service. The local wake model may need an initial download. SAPI timing requires Windows PowerShell 5.1, System.Speech and a US English desktop voice with viseme support.
 4. Run `.\.venv\Scripts\python.exe main.py` or double-click **4_run_joe.bat**. Open the tray menu for settings. Restart after changing audio or provider settings.
 
+## Multilingual voice input
+
+Set **STT Language Hint** in Settings to `auto` or leave it blank for automatic Groq language detection. Use `en`, `ur` or `hi` to request one language. Restart Joe after saving. Joe keeps Urdu and Hindi transcripts in their returned script by default. The optional Roman spelling setting sends those transcripts to Gemini separately when Gemini chat is enabled and selected. This can incur API charges. Ordinary chat may still send messages to your configured provider. The bundled configuration uses an English local fallback model.
+
 ## Privacy and troubleshooting
 
 Transcript logging defaults to off. Local history, memory, forensic reports and other diagnostics can still contain sensitive data. Keep logs private. Review operations involving the screen, files or browser before allowing them. Missing credentials alone do not guarantee offline use.
