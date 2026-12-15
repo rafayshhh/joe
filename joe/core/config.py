@@ -118,6 +118,7 @@ DEFAULTS: dict = {
         "silence_end_seconds": 1.6,
         "pre_roll_seconds": 0.6,
         "gate_ratio": 1.5,
+        "noise_reduction": True,
     },
     "voice": {
         "enabled": True,
@@ -262,6 +263,7 @@ class AudioSettings:
     silence_end_seconds: float = 1.6
     pre_roll_seconds: float = 0.6
     gate_ratio: float = 1.5
+    noise_reduction: bool = True
 
     def vad_threshold(self) -> float:
         """1 is the most sensitive. Higher numbers demand a louder voice."""
@@ -590,6 +592,7 @@ def load_config(root: Path = PROJECT_ROOT) -> Config:
         silence_end_seconds=_float(audio_data, "silence_end_seconds", AudioSettings.silence_end_seconds),
         pre_roll_seconds=_float(audio_data, "pre_roll_seconds", AudioSettings.pre_roll_seconds),
         gate_ratio=_float(audio_data, "gate_ratio", AudioSettings.gate_ratio),
+        noise_reduction=_bool(audio_data, "noise_reduction", AudioSettings.noise_reduction),
     )
 
     voice_data = _as_dict(data.get("voice"))

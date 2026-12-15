@@ -23,6 +23,7 @@ import numpy as np
 
 from joe.core.config import AudioSettings, VoiceSettings
 from joe.voice.gain import ActivityGate, apply_gain, peak_and_rms
+from joe.voice.noise import reduce_noise
 
 log = logging.getLogger(__name__)
 
@@ -354,6 +355,8 @@ class Recorder:
             stats.noise_floor,
         )
         log.info("Captured %.2f seconds of audio", gained.size / rate)
+        if self._audio.noise_reduction:
+            return reduce_noise(gained, rate, sum(chunk.size for chunk in preroll))
         return gained
 
     def _chosen_device(self) -> int | str | None:

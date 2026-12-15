@@ -687,6 +687,9 @@ class DashboardWindow(QWidget):
         form.addRow(self._make_form_label(page, "Input device"), self._set_mic_device)
         form.addRow("", refresh_mics)
 
+        self._reduce_noise = QCheckBox("Reduce steady background noise in commands", page)
+        self._reduce_noise.setChecked(True)
+        self._reduce_noise.setToolTip("Uses room sound before speech. Restart Joe after saving.")
         self._set_mic_gain = QDoubleSpinBox(page)
         self._set_mic_gain.setRange(1.0, 30.0)
         self._set_mic_gain.setSuffix("×")
@@ -704,6 +707,7 @@ class DashboardWindow(QWidget):
         self._set_wake_sensitivity.setRange(0.0, 1.0)
         self._set_wake_sensitivity.setSingleStep(0.05)
         form.addRow(self._make_form_label(page, "Maximum gain"), self._set_mic_gain)
+        form.addRow(self._reduce_noise)
         form.addRow(self._make_form_label(page, "Speech sensitivity floor"), self._set_mic_floor)
         form.addRow(self._make_form_label(page, "Stop after silence"), self._set_mic_silence)
         form.addRow(self._make_form_label(page, "Wake-word sensitivity"), self._set_wake_sensitivity)
@@ -722,6 +726,7 @@ class DashboardWindow(QWidget):
         form.addRow("", reset_mic)
         if self._config is not None:
             self._set_mic_gain.setValue(self._config.audio.max_gain)
+            self._reduce_noise.setChecked(self._config.audio.noise_reduction)
             self._set_mic_floor.setValue(self._config.audio.vad_floor)
             self._set_mic_silence.setValue(self._config.audio.silence_end_seconds)
             self._set_wake_sensitivity.setValue(self._config.wake_word.sensitivity)
@@ -759,6 +764,7 @@ class DashboardWindow(QWidget):
     def _reset_mic_settings(self) -> None:
         self._set_mic_device.setCurrentIndex(0)
         self._set_mic_gain.setValue(30.0)
+        self._reduce_noise.setChecked(True)
         self._set_mic_floor.setValue(0.0018)
         self._set_mic_silence.setValue(1.6)
         self._set_wake_sensitivity.setValue(0.45)
@@ -1137,6 +1143,7 @@ class DashboardWindow(QWidget):
             raw["conversation"]["temperature"] = round(self._set_temp.value(), 2)
             raw["audio"]["input_device"] = self._set_mic_device.currentData()
             raw["audio"]["max_gain"] = round(self._set_mic_gain.value(), 2)
+            raw["audio"]["noise_reduction"] = self._reduce_noise.isChecked()
             raw["audio"]["vad_floor"] = round(self._set_mic_floor.value(), 4)
             raw["audio"]["silence_end_seconds"] = round(self._set_mic_silence.value(), 2)
             raw["wake_word"]["sensitivity"] = round(self._set_wake_sensitivity.value(), 2)

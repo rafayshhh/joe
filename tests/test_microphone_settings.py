@@ -13,7 +13,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from joe.core.config import AudioSettings, Config
+from joe.core.config import AudioSettings, Config, load_config
 from joe.core.history_db import HistoryDB
 from joe.core.memory import MemoryStore
 from joe.ui.dashboard import DashboardWindow
@@ -41,6 +41,8 @@ class MicrophoneSettingsTests(unittest.TestCase):
             with mock.patch("joe.ui.dashboard.list_input_devices", return_value=devices):
                 dash = DashboardWindow(HistoryDB(root / "joe.db"), MemoryStore(root / "memory.json"), config=cfg)
             dash._set_mic_device.setCurrentIndex(1)
+            self.assertTrue(dash._reduce_noise.isChecked())
+            dash._reduce_noise.setChecked(False)
             dash._set_mic_gain.setValue(12.0)
             dash._set_mic_floor.setValue(0.003)
             dash._set_mic_silence.setValue(1.2)
@@ -50,6 +52,7 @@ class MicrophoneSettingsTests(unittest.TestCase):
             saved = json.loads((root / "config.json").read_text(encoding="utf-8"))
             self.assertEqual(saved["audio"]["input_device"], "Windows WASAPI|USB Mic")
             self.assertEqual(saved["audio"]["max_gain"], 12.0)
+            self.assertFalse(load_config(root).audio.noise_reduction)
             self.assertEqual(saved["audio"]["vad_floor"], 0.003)
             self.assertEqual(saved["audio"]["silence_end_seconds"], 1.2)
             self.assertEqual(saved["wake_word"]["sensitivity"], 0.7)

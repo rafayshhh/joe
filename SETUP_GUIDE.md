@@ -17,6 +17,10 @@ For optional browser automation, run `.\.venv\Scripts\python.exe -m playwright i
 3. Check voice and microphone settings. Online recognition and synthesis can send recordings or text to a service. The local wake model may need an initial download. SAPI timing requires Windows PowerShell 5.1, System.Speech and a US English desktop voice with viseme support.
 4. Run `.\.venv\Scripts\python.exe main.py` or double-click **4_run_joe.bat**. Open the tray menu for settings. Restart after changing audio or provider settings.
 
+## Recording in a noisy room
+
+Joe measures background levels before amplifying a command. A brief click should leave the recorder waiting for speech. A short buffer keeps the start of your first word. **Reduce steady background noise in commands** is on by default under Dashboard → Settings → Microphone. When at least half a second of audio precedes speech, Joe estimates steady noise locally and reduces it before transcription. This setting applies to recorded commands, including cloud transcription, and leaves the wake detector unchanged. Try turning it off if soft consonants sound clipped. Save and restart Joe after changes. Speaker echo and nearby conversations can still interfere.
+
 ## Multilingual voice input
 
 Set **STT Language Hint** in Settings to `auto` or leave it blank for automatic Groq language detection. Use `en`, `ur` or `hi` to request one language. Restart Joe after saving. Joe keeps Urdu and Hindi transcripts in their returned script by default. The optional Roman spelling setting sends those transcripts to Gemini separately when Gemini chat is enabled and selected. This can incur API charges. Ordinary chat may still send messages to your configured provider. The bundled configuration uses an English local fallback model.
