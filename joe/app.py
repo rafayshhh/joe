@@ -811,7 +811,7 @@ def run(autostart: bool = False) -> int:
         sounds.playing_changed.connect(on_playing)
 
         tts.started.connect(lambda: wake_word.pause() if machine.state is not State.SPEAKING else None)
-        tts.finished.connect(lambda: QTimer.singleShot(AUDIO_TAIL_MS, resume_wake_word))
+        tts.finished.connect(lambda: tts.after_tail(AUDIO_TAIL_MS, resume_wake_word))
         tts.started.connect(lambda: window.set_speaking(True))
         tts.started.connect(machine.extend_speaking)
         window.bind_voice(tts)
@@ -819,7 +819,7 @@ def run(autostart: bool = False) -> int:
         tts.finished.connect(lambda: window.set_speaking(False))
         tts.finished.connect(window.finish_dialogue_sync)
         tts.failed.connect(lambda _: window.say("Speech unavailable. Check voice settings."))
-        tts.finished.connect(lambda: QTimer.singleShot(AUDIO_TAIL_MS, machine.finish_speaking))
+        tts.finished.connect(lambda: tts.after_tail(AUDIO_TAIL_MS, machine.finish_speaking))
 
         voice.model_loading.connect(lambda: window.say(LOADING_MESSAGE))
         voice.speech_started.connect(lambda: chat.set_user_speaking(True, 0.25))

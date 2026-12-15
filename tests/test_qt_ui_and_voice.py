@@ -352,7 +352,7 @@ class UiTests(unittest.TestCase):
 
         tts = VoiceResponder(cfg)
         tts._current_text = "I am right here with you tonight."
-        self.assertTrue(tts.estimated_heard_text())
+        self.assertEqual(tts.estimated_heard_text(), "")  # Still buffering
         gen_before = tts._speech_generation
         tts.stop()
         self.assertGreater(tts._speech_generation, gen_before)

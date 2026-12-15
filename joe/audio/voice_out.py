@@ -136,6 +136,7 @@ class VoiceResponder(QObject):
     speech_frame_changed = pyqtSignal(float, str)  # normalized_level, mouth_shape
     playback_progress = pyqtSignal(int, int)  # position_ms, duration_ms
 
+    _stream_done = pyqtSignal(int)
     _worker_ready = pyqtSignal(str, object, object, int)  # path, envelope_list, cancel_token, generation
     _worker_chunk_ready = pyqtSignal(str, object, object, int)  # streamed chunk path, envelope_list, cancel_token, gen
     _worker_prefetch_ready = pyqtSignal(str, object, object, int, str)  # path, env, token, gen, text
@@ -168,6 +169,7 @@ class VoiceResponder(QObject):
         self._envelope: list[tuple[float, str]] = []
         self._env_fps = 75
 
+        self._stream_open = False
         self.timeline = None
         self._devices = QMediaDevices(self)
         self._devices.audioOutputsChanged.connect(self._refresh_device)
@@ -182,6 +184,7 @@ class VoiceResponder(QObject):
         self._level_timer.setInterval(14)  # ~71 Hz sampling of 75 Hz envelope
         self._level_timer.timeout.connect(self._emit_speech_level)
 
+        self._stream_done.connect(self._on_stream_done)
         self._worker_ready.connect(self._play_file)
         self._worker_chunk_ready.connect(self._on_worker_chunk_ready)
         self._worker_prefetch_ready.connect(self._on_prefetch_ready)
@@ -215,9 +218,14 @@ class VoiceResponder(QObject):
             self._speech_generation += 1
             gen = self._speech_generation
             self._active_cancel = token
+        self._stream_open = self._config.tts.provider == "gemini"
         self._current_text = text
         self._pool.start(_SynthJob(lambda: self._synthesize(text, emotion, token, gen)))
         return True
+
+    def after_tail(self, delay_ms, callback):
+        generation = self._speech_generation
+        QTimer.singleShot(delay_ms, lambda: callback() if self._speech_generation == generation else None)
 
     def may_echo_stop(self) -> bool:
         """Suppress acoustic stop when the synthesizer itself says that word."""
@@ -231,7 +239,7 @@ class VoiceResponder(QObject):
         dur = int(self._player.duration() or 0)
         pos = int(self._player.position() or 0)
         if dur <= 0 or pos <= 0:
-            return text[:40]
+            return ""
         frac = max(0.05, min(1.0, pos / float(dur)))
         words = text.split()
         keep = max(1, round(len(words) * frac))
@@ -242,6 +250,7 @@ class VoiceResponder(QObject):
             self._speech_generation += 1
             if self._active_cancel is not None:
                 self._active_cancel.set()
+        self._stream_open = False
         self._sentence_queue.clear()
         self._prefetch_in_flight = False
         for pre_path, _, _ in self._prefetched_queue:
@@ -290,8 +299,7 @@ class VoiceResponder(QObject):
                 path, edge_envelope = self._synth_edge_with_envelope(text, emotion)
             elif provider == "gemini":
                 gemini_streamed = self._synth_gemini_stream(text, emotion, token, gen)
-                if not gemini_streamed and not token.is_set():
-                    path, edge_envelope = self._synth_edge_with_envelope(text, emotion)
+
 
             if not gemini_streamed and path is None and not token.is_set():
                 path, edge_envelope = synthesize(text, gen, self._env_fps)
@@ -307,6 +315,7 @@ class VoiceResponder(QObject):
             return
 
         if gemini_streamed:
+            self._emit_safe(self._stream_done, gen)
             return
 
         if path is None:
@@ -320,6 +329,8 @@ class VoiceResponder(QObject):
         )
         if not self._emit_safe(self._worker_ready, str(path), envelope, token, gen):
             path.unlink(missing_ok=True)
+        elif self._config.tts.provider == "gemini":
+            self._emit_safe(self._stream_done, gen)
 
     def _client_for_key(self, api_key: str):
         with self._client_lock:
@@ -350,7 +361,8 @@ class VoiceResponder(QObject):
                 self._audio_cache.move_to_end(cache_key)
                 path = _write_pcm_wav(cached_pcm, sample_rate=24000)
                 env = _compute_pcm_envelope(cached_pcm, sample_rate=24000, fps=self._env_fps)
-                self._emit_safe(self._worker_ready, str(path), env, token, gen)
+                if not self._emit_safe(self._worker_ready, str(path), env, token, gen):
+                    path.unlink(missing_ok=True)
                 return True
 
         try:
@@ -377,6 +389,7 @@ class VoiceResponder(QObject):
                 continue
             for key_num, api_key in candidates:
                 t0 = time.monotonic()
+                emitted_first = False
                 try:
                     client = self._client_for_key(api_key)
                     stream = client.models.generate_content_stream(
@@ -397,7 +410,6 @@ class VoiceResponder(QObject):
                         ),
                     )
                     full_pcm = bytearray()
-                    emitted_first = False
                     pending_pcm = bytearray()
                     last_chunk = None
                     min_first_bytes = 24000 * 2 // 4  # ~250ms of 24kHz 16-bit mono PCM
@@ -615,7 +627,7 @@ class VoiceResponder(QObject):
                         self._edge_cache.popitem(last=False)
             return out, env
         except Exception as exc:
-            log.debug("Edge TTS unavailable: %s", exc)
+            log.debug("Edge TTS unavailable: %s", type(exc).__name__)
             return None, []
 
     def _maybe_prefetch_next(self) -> None:
@@ -650,8 +662,7 @@ class VoiceResponder(QObject):
                 path, env = self._synth_edge_with_envelope(text, emotion)
             elif self._config.tts.provider == "gemini":
                 path = self._synth_gemini(text, emotion)
-                if path is None and not token.is_set():
-                    path, env = self._synth_edge_with_envelope(text, emotion)
+
             if path is None and not token.is_set():
                 path, env = synthesize(text, gen, self._env_fps)
         except Exception as exc:
@@ -682,12 +693,25 @@ class VoiceResponder(QObject):
                 Path(path_str).unlink(missing_ok=True)
             return
         self._prefetch_in_flight = False
-        if not path_str or token.is_set() or self._shutting_down or self._muted:
+        if token.is_set() or self._shutting_down or self._muted:
             if path_str:
                 Path(path_str).unlink(missing_ok=True)
             return
-        env_list = envelope if isinstance(envelope, list) else []
-        self._prefetched_queue.append((Path(path_str), env_list, text))
+        if path_str:
+            env_list = envelope if isinstance(envelope, list) else []
+            self._prefetched_queue.append((Path(path_str), env_list, text))
+        else:
+            self.failed.emit("Next speech segment unavailable")
+        if self._current_file is None:
+            self._advance_or_finish()
+
+    @pyqtSlot(int)
+    def _on_stream_done(self, gen: int) -> None:
+        if gen != self._speech_generation or not self._stream_open:
+            return
+        self._stream_open = False
+        if self._current_file is None:
+            self._advance_or_finish()
 
     def _refresh_device(self):
         device = QMediaDevices.defaultAudioOutput()
@@ -732,6 +756,8 @@ class VoiceResponder(QObject):
             return
         env_list = envelope if isinstance(envelope, list) else []
         self._chunk_queue.append((path, env_list))
+        if self._current_file is None:
+            self._advance_or_finish()
 
     def _emit_speech_level(self) -> None:
         if not self._envelope:
@@ -777,6 +803,7 @@ class VoiceResponder(QObject):
             stale = gen != self._speech_generation
         if stale or token.is_set() or self._shutting_down:
             return
+        self._stream_open = False
         self._sentence_queue.clear()
         self.failed.emit(message)
         self.finished.emit()
@@ -790,6 +817,9 @@ class VoiceResponder(QObject):
             if self._envelope:
                 self._level_timer.start()
             self._player.play()
+            return
+        # A quiet gap is not the end of the turn. Producers resume playback.
+        if self._stream_open or self._prefetch_in_flight:
             return
         if self._prefetched_queue and not self._muted and not self._shutting_down:
             next_path, next_env, next_text = self._prefetched_queue.pop(0)
