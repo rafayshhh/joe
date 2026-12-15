@@ -19,7 +19,12 @@ class Surface:
         image = portrait.image.convertToFormat(
             QImage.Format.Format_RGBA8888_Premultiplied
         )
-        self.side = min(1254, size * 3)
+        if rig["projection"] != "frontal-relief":
+            raise ValueError("Expected a relief texture")
+        # Work in eye-distance units so that displacement scales with the face.
+        unit = 210 / (rig["eyes"][1][0] - rig["eyes"][0][0])
+        self.extent = rig["size"] * unit
+        self.side = min(rig["size"], size * 3)
         image = image.scaled(
             self.side,
             self.side,
@@ -28,16 +33,22 @@ class Surface:
         self.texture = np.frombuffer(
             image.constBits().asstring(image.sizeInBytes()), np.uint32
         )
-        y, x = (np.indices((size, size), dtype=np.float32) + 0.5) * (1254 / size) - 0.5
+        y, x = (np.indices((size, size), dtype=np.float32) + 0.5) * (
+            self.extent / size
+        ) - 0.5 * unit
         self.x, self.y = x, y
-        nx, ny = rig["nose"]
-        mx, my = rig["mouth"]
-        cx, cy = rig["chin"]
-        _, neck = rig["neck"]
+
+        def point(pair):
+            return pair[0] * unit, pair[1] * unit
+
+        nx, ny = point(rig["nose"])
+        mx, my = point(rig["mouth"])
+        cx, cy = point(rig["chin"])
+        _, neck = point(rig["neck"])
         self.head = np.clip((neck - y) / (neck - cy), 0, 1)
         # Ellipsoid plus a nose bridge and a forward-projecting muzzle.
         self.depth = 215 * np.sqrt(
-            np.maximum(0, 1 - ((x - nx) / 307) ** 2 - ((y - 449) / 450) ** 2)
+            np.maximum(0, 1 - ((x - nx) / 307) ** 2 - ((y - ny + 104) / 450) ** 2)
         )
         self.depth += 92 * bell((x - nx) / 54, (y - ny) / 105) + 48 * bell(
             (x - mx) / 120, (y - my) / 96
@@ -46,7 +57,7 @@ class Surface:
             (y - my) / 45, 0, 1
         )
         self.brows = self.eyes = self.lids = 0
-        for ex, ey in rig["eyes"]:
+        for ex, ey in map(point, rig["eyes"]):
             u, v = (x - ex) / 53, y - ey
             self.brows += bell(u * 0.68, (v + 40) / 21)
             self.eyes += bell(u * 1.4, v / 14)
@@ -56,7 +67,8 @@ class Surface:
                 * np.exp(-((v / 23) ** 2))
                 * np.where(v < 6, -22.0, 15.0).astype("f")
             )
-        self.u = (x - mx) / (rig["lip_width"] / 2)
+        self.radius = rig["lip_width"] * unit / 2
+        self.u = (x - mx) / self.radius
         self.v = y - my + 3 * self.u**2
         self.smile = bell((np.abs(self.u) - 0.94) / 0.45, self.v / 47)
         self.cheeks = bell((np.abs(x - mx) - 135) / 78, (y - my + 82) / 80)
@@ -64,7 +76,14 @@ class Surface:
         self.lip_dx = (x - mx) * self.lips
         self.top = np.exp(-((self.v / 35) ** 2))
         self.region = np.s_[
-            int(0.46 * size) : int(0.61 * size), int(0.39 * size) : int(0.63 * size)
+            max(0, int((my - 100) * size / self.extent)) : int(
+                (my + 100) * size / self.extent
+            )
+            + 1,
+            max(0, int((mx - 1.8 * self.radius) * size / self.extent)) : int(
+                (mx + 1.8 * self.radius) * size / self.extent
+            )
+            + 1,
         ]
         self.breath = 1 + 0.7 * (1 - self.head)
 
@@ -78,7 +97,7 @@ class Surface:
         x += (0.46 * p.round - 0.16 * p.spread) * self.lip_dx
         # Separate the two vermilion surfaces and expose an occluded oral layer.
         idx = self.region
-        u = (x[idx] - self.x[idx]) / 87 + self.u[idx]
+        u = (x[idx] - self.x[idx]) / self.radius + self.u[idx]
         v = y[idx] - self.y[idx] + self.v[idx]
         arch = np.clip(1 - u * u, 0, 1)
         up = 6 * p.jaw * arch
@@ -86,7 +105,7 @@ class Surface:
         inside = (v > -up) & (v < down)
         y[idx] += np.where(v < 0, up, -down) * self.top[idx]
         # Prefilter once, then gather packed premultiplied texels.
-        scale = self.side / 1254
+        scale = self.side / self.extent
         base = np.clip(y * scale, 0, self.side - 1).astype("i") * self.side
         base += np.clip(x * scale, 0, self.side - 1).astype("i")
         rgba = self.texture[base].view("uint8").reshape(self.size, self.size, 4)
