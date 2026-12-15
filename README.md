@@ -18,7 +18,7 @@ Joe uses an original transparent pixel character by default. The head, shoulders
 
 The [original texture and calibration](assets/portrait/README.md) drive a shallow facial surface with gaze, breathing, blinking and speech controls. This frontal prototype has limited head rotation and approximate eyelid and lip motion. The mouth interior is procedural. Set the JOE_RENDERER environment variable to legacy for the fallback renderer. Old portrait packs are optional and excluded from this distribution.
 
-Edge Ryan is the default online voice. Select **sapi** in Settings and restart for local English synthesis with timed visemes from a compatible Windows desktop voice. Other speech sources use approximate mouth motion. Gemini speech requires separate cloud access. If online synthesis fails before playback, Joe tries local SAPI. A gap between arriving audio segments keeps the turn open. Interruption discards queued audio.
+Edge Ryan is the default online voice. Select **sapi** in Settings and restart for local English synthesis with timed visemes from a compatible Windows desktop voice. Other speech sources use approximate mouth motion. Gemini speech requires separate cloud access. If online synthesis fails before playback, Joe tries local SAPI. A gap between arriving audio segments keeps the turn open. Interruption discards queued audio. If playback stops advancing for ten seconds outside an intentional pause, Joe cancels the utterance and signals a playback failure.
 
 Generate an offline review clip with `.\.venv\Scripts\python.exe tools\portrait_review.py`. The file is written to logs/portrait/portrait.mp4. Use --stdin to supply a sentence through standard input. The older [face timing lab](FACE_LAB.md) remains available for comparison.
 

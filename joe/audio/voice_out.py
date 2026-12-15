@@ -300,7 +300,6 @@ class VoiceResponder(QObject):
             elif provider == "gemini":
                 gemini_streamed = self._synth_gemini_stream(text, emotion, token, gen)
 
-
             if not gemini_streamed and path is None and not token.is_set():
                 path, edge_envelope = synthesize(text, gen, self._env_fps)
         except Exception as exc:
@@ -721,7 +720,10 @@ class VoiceResponder(QObject):
     def _load_source(self, path):
         self.timeline = getattr(self._envelope, "timeline", None) or Timeline(
             path, round(len(self._envelope)*1000/self._env_fps), self._speech_generation)
+        self._clock_position = 0
+        self._clock_changed = time.monotonic()
         self._player.setSource(QUrl.fromLocalFile(str(path)))
+        self._level_timer.start()
 
     # UI thread playback
 
@@ -741,8 +743,6 @@ class VoiceResponder(QObject):
             self._output.setDevice(default_out)
         self._load_source(path)
         self.started.emit()
-        if self._envelope:
-            self._level_timer.start()
         self._player.play()
         self._maybe_prefetch_next()
 
@@ -760,9 +760,17 @@ class VoiceResponder(QObject):
             self._advance_or_finish()
 
     def _emit_speech_level(self) -> None:
+        pos_ms = max(0, int(self._player.position()))
+        if self._player.playbackState() == QMediaPlayer.PlaybackState.PausedState or pos_ms != self._clock_position:
+            self._clock_position = pos_ms
+            self._clock_changed = time.monotonic()
+        elif time.monotonic() - self._clock_changed > 10:
+            self.stop()
+            self.failed.emit("Audio playback stalled")
+            self.finished.emit()
+            return
         if not self._envelope:
             return
-        pos_ms = max(0, int(self._player.position()))
         dur_ms = max(0, int(self._player.duration()))
         timeline = self.timeline
         if timeline is None or timeline.generation != self._speech_generation or timeline.cancelled:
@@ -814,8 +822,6 @@ class VoiceResponder(QObject):
             self._current_file = next_path
             self._envelope = next_env
             self._load_source(next_path)
-            if self._envelope:
-                self._level_timer.start()
             self._player.play()
             return
         # A quiet gap is not the end of the turn. Producers resume playback.
@@ -827,8 +833,6 @@ class VoiceResponder(QObject):
             self._current_text = next_text
             self._envelope = next_env
             self._load_source(next_path)
-            if self._envelope:
-                self._level_timer.start()
             self._player.play()
             self._maybe_prefetch_next()
             return
@@ -840,6 +844,13 @@ class VoiceResponder(QObject):
 
     def _on_media_status(self, status: QMediaPlayer.MediaStatus) -> None:
         if status == QMediaPlayer.MediaStatus.EndOfMedia and self._current_file is not None:
+            # Windows can finish stopping the old source *after* EndOfMedia.
+            # Let Qt unwind before replacing it, and reject superseded callbacks.
+            source = self._current_file
+            self.after_tail(0, lambda: self._complete_source(source))
+
+    def _complete_source(self, source: Path) -> None:
+        if source is self._current_file:
             self._cleanup_file()
             self._advance_or_finish()
 
@@ -849,9 +860,9 @@ class VoiceResponder(QObject):
         if self.timeline:
             self.timeline.state = "failed"
         log.warning("TTS playback error: %s", _error.name)
+        source = self._current_file
+        self.after_tail(0, lambda: self._complete_source(source))
         self.failed.emit("Speech playback failed")
-        self._cleanup_file()
-        self._advance_or_finish()
 
     def _retry_pending_unlinks(self) -> None:
         pending = getattr(self, "_pending_unlink", [])

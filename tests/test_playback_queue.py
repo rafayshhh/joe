@@ -62,6 +62,35 @@ class QueueTests(unittest.TestCase):
             timer.singleShot.call_args.args[1]()
             callback.assert_not_called()
 
+    def test_defer_source_switch_until_end_callback_returns(self):
+        from PyQt6.QtMultimedia import QMediaPlayer
+
+        v = self.voice
+        v._current_file = Path("first.wav")
+        VoiceResponder._on_media_status(v, QMediaPlayer.MediaStatus.EndOfMedia)
+        v._cleanup_file.assert_not_called()
+        v._complete_source.side_effect = lambda path: VoiceResponder._complete_source(
+            v, path
+        )
+        callback = v.after_tail.call_args.args[1]
+        callback()
+        v._cleanup_file.assert_called_once()
+        v._current_file = Path("new.wav")
+        callback()
+        v._cleanup_file.assert_called_once()
+
+    def test_stalled_clock(self):
+        from PyQt6.QtMultimedia import QMediaPlayer
+
+        v = self.voice
+        v._clock_changed = -50
+        v._clock_position = v._player.position.return_value = 200
+        v._player.playbackState.return_value = QMediaPlayer.PlaybackState.PlayingState
+        VoiceResponder._emit_speech_level(v)
+        v.stop.assert_called_once()
+        v.failed.emit.assert_called_once()
+        v.finished.emit.assert_called_once()
+
     def test_cancelled_files(self):
         v = self.voice
         with TemporaryDirectory() as tmp:
