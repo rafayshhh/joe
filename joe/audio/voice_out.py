@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -609,15 +610,23 @@ class VoiceResponder(QObject):
                     if ctype == "audio":
                         audio_buf.extend(chunk["data"])
                     elif ctype == "WordBoundary":
-                        offset_s = float(chunk.get("offset", 0)) / 10_000_000.0
-                        dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
+                        try:
+                            offset_s = float(chunk["offset"]) / 10_000_000.0
+                            dur_s = float(chunk["duration"]) / 10_000_000.0
+                        except (TypeError,ValueError,KeyError):
+                            continue
                         boundaries.append((offset_s, dur_s, str(chunk.get("text") or "")))
 
             asyncio.run(_run())
             if not audio_buf:
                 return None, []
 
-            env = word_samples(boundaries, self._env_fps)
+            try:
+                env = word_samples(boundaries, self._env_fps)
+            except (ValueError, OverflowError):
+                env = []
+            if not env:
+                env = _edge_audio_envelope(bytes(audio_buf),self._env_fps)
             fd, name = tempfile.mkstemp(suffix=".mp3", prefix="joe_tts_")
             os.close(fd)
             out = Path(name)
@@ -807,8 +816,7 @@ class VoiceResponder(QObject):
             self.speech_level_changed.emit(lvl)
             self.speech_frame_changed.emit(lvl, shape)
             if not timeline.cues:
-                controls = (min(.76, lvl*.83), .72 if shape=="o" else 0.,
-                            .55 if shape=="wide" else 0., 0.)
+                controls = _audio_controls(self._envelope,idx)
             self.articulation.emit(controls)
         else:
             self.speech_level_changed.emit(0.0)
@@ -963,6 +971,45 @@ def _compute_pcm_envelope(pcm_bytes: bytes, sample_rate: int = 24000, fps: int =
             shape = "small"
         out.append((lvl, shape))
     return out
+
+
+def _edge_audio_envelope(data: bytes, fps: int) -> list[tuple[float, str]]:
+    """Worker-only fallback for MP3 streams without usable word timings."""
+    try:
+        import imageio_ffmpeg
+
+        decoded = subprocess.run(
+            [imageio_ffmpeg.get_ffmpeg_exe(), "-v","error","-nostdin",
+             "-protocol_whitelist","pipe","-f","mp3","-i","pipe:0",
+             "-t","180","-ac","1","-ar","24000","-f","s16le","pipe:1"],
+            input=data,capture_output=True,check=True,timeout=8,
+            creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0),
+        )
+        return _compute_pcm_envelope(decoded.stdout,24000,fps)
+    except (ImportError, RuntimeError, OSError, subprocess.SubprocessError, ValueError) as exc:
+        log.warning("Cannot extract Edge speech timing (%s)",type(exc).__name__)
+        return []
+
+
+def _audio_controls(frames,index):
+    """A short symmetric filter avoids jitter without delaying the media clock."""
+    def controls(frame):
+        if isinstance(frame,tuple):
+            level,shape=frame
+        else:
+            level=float(frame)
+            shape=_mouth_shape_from_rms(level)
+        if shape=="closed" or level<.08:
+            return REST
+        return (min(.76,level*.83),.72 if shape=="o" else 0.,
+                .55 if shape=="wide" else 0.,0.)
+
+    center=controls(frames[index])
+    if center==REST:
+        return REST
+    before=controls(frames[index-1]) if index else REST
+    after=controls(frames[index+1]) if index+1<len(frames) else REST
+    return tuple((a+2*b+c)/4 for a,b,c in zip(before,center,after,strict=True))
 
 
 def _compute_wav_envelope(path: Path, fps: int = 75) -> list[tuple[float, str]]:

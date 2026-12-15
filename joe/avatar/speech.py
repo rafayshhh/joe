@@ -67,12 +67,18 @@ class Timeline:
         if code == 0:
             return REST
         following = self.codes.get(end, 0)
+        # Ease in after a true pause, never before the recorded onset. Keep
+        # bilabial and dental contact cues intact even for very fast speech.
+        onset = 1.0
+        if code not in (18, 21) and (i == 0 or self.codes[self.times[i - 1]] == 0):
+            phase = min(1.0, (ms - start) / min(45.0, (end - start) * 0.35))
+            onset = phase * phase * (3 - 2 * phase)
         # Seal /p b m/ at onset and hold most of the interval. Rounding leads jaw.
         span = min(80, (end - start) * (0.30 if code in (0, 21) else 0.60))
 
         def blend(a, b, lead):
             f = max(0.0, min(1.0, 1 - (end - ms) / (span * lead)))
-            return a + (b - a) * f * f * (3 - 2 * f)
+            return onset * (a + (b - a) * f * f * (3 - 2 * f))
 
         return tuple(
             blend(a, b, 1.25 if n == 1 else 1)
