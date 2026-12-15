@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections import deque
 
 from PyQt6.QtCore import QMetaObject, QObject, Qt, pyqtSignal, pyqtSlot
 
@@ -147,11 +148,15 @@ class WakeWordListener(QObject):
         port_audio_err = getattr(sd, "PortAudioError", OSError)
         stream = None
         last_epoch = None
+        # Retain about a quarter second locally. Soft initial sounds often
+        # precede the threshold crossing, especially during interruption.
+        onset = deque(maxlen=8)
         speech_tail_until = 0.0
         try:
             while not self._stop.is_set():
                 if not self._active.is_set():
                     stream = self._close(stream)
+                    onset.clear()
                     speech_tail_until = 0.0
                     time.sleep(POLL_S)
                     continue
@@ -170,6 +175,7 @@ class WakeWordListener(QObject):
                 with self._state_lock:
                     epoch, interrupt = self._epoch, self._barge_in
                 if epoch != last_epoch:
+                    onset.clear()
                     speech_tail_until = 0.0
                     if hasattr(self._detector, "reset"):
                         self._detector.reset()
@@ -179,13 +185,17 @@ class WakeWordListener(QObject):
                 except (OSError, port_audio_err) as exc:
                     log.warning("Wake word stream read error, reopening: %s", exc)
                     stream = self._close(stream)
+                    onset.clear()
+                    last_epoch = None
                     _reset_portaudio(sd)
                     time.sleep(0.5)
                     continue
                 if overflowed:
                     log.debug("Input overflow while waiting for the wake word")
-                if not self._active.is_set():
-                    continue  # paused mid-read, drop this frame
+                with self._state_lock:
+                    if not self._active.is_set() or self._epoch != epoch:
+                        onset.clear()
+                        continue  # discard audio read across a mode change
 
                 raw = resample_int16(
                     frame.reshape(-1), self._capture_rate, self._detector.sample_rate
@@ -195,8 +205,16 @@ class WakeWordListener(QObject):
                 now = time.monotonic()
                 if stats.rms_after >= min_rms:
                     speech_tail_until = now + 1.2
-                # Keep feeding trailing silence after speech so Vosk finalizes the wake phrase.
-                if now <= speech_tail_until and self._detector.process(gained):
+                if now > speech_tail_until:
+                    onset.append(gained.copy())
+                    continue
+                # Feed the onset once, then stream through the quiet tail so
+                # the decoder can finalize. Never reuse frames after a hit.
+                detected = False
+                while onset and not detected:
+                    detected = self._detector.process(onset.popleft())
+                if detected or self._detector.process(gained):
+                    onset.clear()
                     log.info(
                         "Wake word level before gain peak=%.4f rms=%.4f after peak=%.4f rms=%.4f gain=%.2f",
                         stats.peak_before,

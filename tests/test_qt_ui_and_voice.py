@@ -293,6 +293,48 @@ class UiTests(unittest.TestCase):
         renderer.trigger_joe_gesture()
         self.assertGreater(renderer._click_pulse, 0.5)
 
+    def test_wake_buffers_soft_onset_only_for_current_stream_and_mode(self) -> None:
+        import numpy as np
+
+        _ensure_qapp()
+        heard = []
+        detector = mock.Mock(sample_rate=16000, frame_samples=512)
+
+        def decode(frame):
+            heard.append(int(frame[0]))
+            return False
+
+        detector.process.side_effect = decode
+        wake = WakeWordListener(Config(), detector=detector)
+        stream = mock.Mock()
+        reads = iter([11, 12, "change", 14, 2000, "reopen", *range(21, 32), 2000, 0])
+
+        def read(_n):
+            event = next(reads)
+            if event == "change":
+                wake.set_barge_in(True)
+                event = 13
+            if event == "reopen":
+                raise OSError("device disconnected")
+            if event == 0:
+                wake._stop.set()
+            return np.full(512, event, dtype=np.int16), False
+
+        stream.read.side_effect = read
+        wake._active.set()
+        wake._capture_samples = 512
+        wake._capture_rate = 16000
+        wake._gain.apply = lambda x: (x, mock.Mock(rms_after=x[0] / 32768))
+        with (
+            mock.patch("joe.voice.wake_listener.sounddevice", return_value=mock.Mock(PortAudioError=OSError)),
+            mock.patch.object(wake, "_open_stream", return_value=stream),
+            mock.patch("joe.voice.wake_listener._reset_portaudio"),
+            mock.patch("joe.voice.wake_listener.time.sleep"),
+        ):
+            wake._loop()
+        self.assertEqual(heard, [14, 2000, *range(24, 32), 2000, 0])
+        self.assertEqual(detector.reset.call_count, 3)
+
     def test_wake_listener_recovers_from_portaudio_error_and_feeds_silence_tail(self) -> None:
         import numpy as np
 
