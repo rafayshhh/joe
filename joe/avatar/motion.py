@@ -81,6 +81,9 @@ class Motion:
         self.nod_depth = 1.0
         self.nod_width = 0.15
         self.blink_depth = 1
+        self.blink_close, self.blink_open = 0.075, 0.12
+        self.last_voice = -1.0
+        self.phrase_start = -1.0
         self.peek_until = 0
         self.expression_end = 0
         self.gestures = self.breathing = 1.0
@@ -98,25 +101,54 @@ class Motion:
             if self.mode == Mode.WAKING:
                 self.gesture = t
                 self.nod_depth, self.nod_width = 0.65, 0.12
-            if self.mode in (Mode.LISTENING, Mode.SPEAKING):
-                # Delay the first acknowledgement. No nod on every state change.
+            if self.mode == Mode.LISTENING:
                 self.next_nod = t + self.rng.uniform(1.1, 3.6)
+            if self.mode == Mode.SPEAKING:
+                self.last_voice = self.phrase_start = -1.0
+                self.next_nod = t
+            if self.mode == Mode.INTERRUPTED:
+                self.gesture = -1
         if t >= self.next_shift:
             self.next_shift = t + self.rng.uniform(1.4, 4.8)
             self.aim = self.rng.uniform(-5, 5)
             self.peek_until = t + self.rng.uniform(0.45, 1.35)
-            self.turn = self.rng.uniform(-0.033, 0.033)
+            # The head follows the glance in the same direction, more slowly.
+            self.turn = self.aim * self.rng.uniform(0.003, 0.0066)
         if t >= self.next_blink:
             self.blink_at = t if self.next_blink else -1
             self.blink_depth = 0.6 if self.rng.random() < 0.22 else 1
+            self.blink_close = self.rng.uniform(0.065, 0.085)
+            self.blink_open = self.rng.uniform(0.115, 0.17)
             self.next_blink = t + self.rng.uniform(2.3, 6.1)
         p = self.pose
         age = t - self.blink_at
-        p.blink = 0 if reduced else max(0, min(1, age / 0.075, (0.215 - age) / 0.12))
-        p.blink *= self.blink_depth
+        # Close quickly, hold briefly, then ease the eyelids back open.
+        release = (age - self.blink_close - 0.035) / self.blink_open
+        phase = max(0, min(1, age / self.blink_close, 1 - release))
+        p.blink = 0 if reduced else self.blink_depth * phase**2 * (3 - 2 * phase)
         if self.mode == Mode.SLEEPING:
             p.blink = 1
-        if self.mode in (Mode.LISTENING, Mode.SPEAKING) and t >= self.next_nod:
+        # Key a restrained head and brow accent to a stressed vowel following
+        # a pause. A closed consonant between syllables is too short to rearm it.
+        accent = 0.0
+        if self.mode == Mode.SPEAKING:
+            if mouth[0] > 0.12:
+                if t - self.last_voice > 0.28:
+                    self.phrase_start = t
+                self.last_voice = t
+            if (
+                not reduced
+                and t >= self.next_nod
+                and t - self.phrase_start < 0.5
+                and mouth[0] >= 0.53
+            ):
+                self.gesture = t
+                self.nod_depth = self.rng.uniform(0.52, 0.82)
+                self.nod_width = self.rng.uniform(0.095, 0.15)
+                self.next_nod = t + self.rng.uniform(1.65, 3.2)
+            if not reduced:
+                accent = math.exp(-(((t - self.gesture - 0.10) / 0.16) ** 2))
+        if self.mode == Mode.LISTENING and t >= self.next_nod:
             self.gesture = t
             self.nod_depth = self.rng.uniform(0.52, 1.03)
             self.nod_width = self.rng.uniform(0.11, 0.2)
@@ -138,10 +170,10 @@ class Motion:
         }.get(attitude, 0)
         peek = t < self.peek_until and attention < 0.8
         cursor = self.cursor if peek else 0
-        aim = self.aim
+        aim = self.aim if peek else 0
         looking_up = self.mode == Mode.THINKING and t - self.entered < 2.4
         if looking_up:
-            aim = 4 if aim >= 0 else -4
+            aim = 4 if self.aim >= 0 else -4
             cursor = 0
         vertical = -1 if looking_up else self.cursor_y if peek else 0
         # Hold a small tilt during an expressive beat. Let gaze lead the head.
@@ -157,12 +189,13 @@ class Motion:
             tilt = 1.4 if self.turn > 0.018 else -1.4 if self.turn < -0.018 else 0
         k = 1 - math.exp(-dt * 5)
         p.asymmetry += (asymmetry - p.asymmetry) * k
-        p.brow += (brow - p.brow) * k
+        p.brow += (brow + 0.48 * accent * self.gestures - p.brow) * k
         p.smile += (smile - p.smile) * k
         nod = self.nod_depth * math.exp(
             -(((t - self.gesture - 1.55 * self.nod_width) / self.nod_width) ** 2)
         )
-        p.yaw += (self.turn * (1 - 0.7 * attention) + cursor * 0.017 - p.yaw) * k
+        turn = self.turn if peek or looking_up else self.turn * 0.18
+        p.yaw += (turn * (1 - 0.7 * attention) + cursor * 0.017 - p.yaw) * k
         p.pitch += (0.019 * attention - 0.045 * nod * self.gestures - p.pitch) * k
         p.tilt += (tilt * self.gestures - p.tilt) * k
         p.gaze_y += (vertical - p.gaze_y) * (1 - math.exp(-dt * 14))
