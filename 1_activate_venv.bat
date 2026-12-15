@@ -1,5 +1,5 @@
 @echo off
-title Ana - Activate Virtual Environment
+title Joe - Activate Virtual Environment
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\activate.bat" (
@@ -19,6 +19,6 @@ if not exist ".venv\Scripts\activate.bat" (
 )
 
 echo [OK] Activating .venv in "%cd%"...
-echo Type "python main.py" to start Ana, or run 2_install_requirements.bat if packages are not installed yet.
+echo Type "python main.py" to start Joe, or run 2_install_requirements.bat if packages are not installed yet.
 echo.
 cmd /k ".venv\Scripts\activate.bat"

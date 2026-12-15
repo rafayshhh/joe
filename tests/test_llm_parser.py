@@ -1,4 +1,4 @@
-"""Parse example commands and emotional inputs through AnaBrain."""
+"""Parse example commands and emotional inputs through JoeBrain."""
 
 from __future__ import annotations
 
@@ -12,18 +12,18 @@ from dotenv import load_dotenv
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.core.brain import API_KEY_ENV, AnaBrain
-from ana.core.config import load_config
+from joe.core.brain import API_KEY_ENV, JoeBrain
+from joe.core.config import load_config
 
 EXAMPLES = [
-    "yo ana launch valo for me",
+    "yo joe launch valo for me",
     "play shape of you by ed sheeran",
-    "ana, open chrome please",
+    "joe, open chrome please",
     "organize my downloads",
     "find file tax return pdf",
-    "hey ana, I feel really lonely tonight",
+    "hey joe, I feel really lonely tonight",
     "google how to center a div",
-    "goodnight ana",
+    "goodnight joe",
 ]
 
 
@@ -32,7 +32,7 @@ def main() -> int:
 
     config = load_config()
     load_dotenv(config.root / ".env")
-    brain = AnaBrain(config)
+    brain = JoeBrain(config)
 
     has_key = bool(os.environ.get(API_KEY_ENV, "").strip())
     print(f"model: {config.llm.model}   timeout: {config.llm.timeout_s}s")

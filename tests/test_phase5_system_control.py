@@ -7,15 +7,15 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from ana.actions.base import ActionContext
-from ana.actions.system_control import (
+from joe.actions.base import ActionContext
+from joe.actions.system_control import (
     RiskyActionPlan,
     TimerPlan,
     execute_risky_action,
     run,
 )
-from ana.core.config import Config
-from ana.core.parser import parse
+from joe.core.config import Config
+from joe.core.parser import parse
 
 
 class Phase5SystemControlTests(unittest.TestCase):
@@ -49,8 +49,8 @@ class Phase5SystemControlTests(unittest.TestCase):
                 ("kill notepad", "kill_process"),
             ):
                 with (
-                    mock.patch("ana.actions.system_control.subprocess.Popen") as popen_mock,
-                    mock.patch("ana.actions.system_control._run_ps") as ps_mock,
+                    mock.patch("joe.actions.system_control.subprocess.Popen") as popen_mock,
+                    mock.patch("joe.actions.system_control._run_ps") as ps_mock,
                 ):
                     res = run(phrase, ctx)
                 self.assertTrue(res.ok)
@@ -59,7 +59,7 @@ class Phase5SystemControlTests(unittest.TestCase):
                 popen_mock.assert_not_called()
                 ps_mock.assert_not_called()
 
-            with mock.patch("ana.actions.system_control._run_ps", return_value=(0, "")) as ps_mock:
+            with mock.patch("joe.actions.system_control._run_ps", return_value=(0, "")) as ps_mock:
                 exec_res = execute_risky_action(RiskyActionPlan("empty_recycle_bin", "", "Empty Recycle Bin"))
             self.assertTrue(exec_res.ok)
             ps_mock.assert_called_once()
@@ -72,12 +72,12 @@ class Phase5SystemControlTests(unittest.TestCase):
             self.assertIsInstance(t_res.plan, TimerPlan)
             self.assertEqual(t_res.plan.seconds, 120)
 
-            with mock.patch("ana.actions.system_control._tap_vk") as tap_mock:
+            with mock.patch("joe.actions.system_control._tap_vk") as tap_mock:
                 v_res = run("volume up", ctx)
             self.assertTrue(v_res.ok)
             tap_mock.assert_called_once()
 
-            with mock.patch("ana.actions.system_control._run_ps", return_value=(0, "")) as ps_mock:
+            with mock.patch("joe.actions.system_control._run_ps", return_value=(0, "")) as ps_mock:
                 b_res = run("set brightness 60", ctx)
             self.assertTrue(b_res.ok)
             ps_mock.assert_called_once()

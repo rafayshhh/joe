@@ -1,4 +1,4 @@
-"""Phase 3 tests: SQLite ana.db persistence, migration, FTS5, Memory CRUD, and 8-tab Dashboard."""
+"""Phase 3 tests: SQLite joe.db persistence, migration, FTS5, Memory CRUD, and 8-tab Dashboard."""
 
 from __future__ import annotations
 
@@ -11,12 +11,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from ana.core.config import Config
-from ana.core.history_db import HistoryDB
-from ana.core.memory import MemoryStore
-from ana.core.training import SituationTrainer
-from ana.ui.chat_window import ChatWindow
-from ana.ui.dashboard import SIDEBAR_TABS, DashboardWindow
+from joe.core.config import Config
+from joe.core.history_db import HistoryDB
+from joe.core.memory import MemoryStore
+from joe.ui.chat_window import ChatWindow
+from joe.ui.dashboard import SIDEBAR_TABS, DashboardWindow
 
 
 class Phase3DashboardAndHistoryTests(unittest.TestCase):
@@ -29,10 +28,10 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
             root = Path(tmp)
             legacy_db = HistoryDB(root / "ana_history.db")
             legacy_db.log_turn("user", "Fix my Python async bug", timestamp="2026-11-30 10:00:00")
-            legacy_db.log_turn("ana", "Let's inspect the coroutine.", timestamp="2026-11-30 10:00:05")
+            legacy_db.log_turn("joe", "Let's inspect the coroutine.", timestamp="2026-11-30 10:00:05")
             legacy_db.log_task("open_app", "chrome", ok=True, summary="Opened Chrome", duration_ms=120)
 
-            db = HistoryDB(root / "ana.db")
+            db = HistoryDB(root / "joe.db")
             self.assertEqual(db.stats()["conversations"], 2)
             self.assertEqual(db.stats()["tasks"], 1)
 
@@ -45,7 +44,7 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
             self.assertEqual(sum(len(v) for v in fts.values()), 1)
 
             md = db.export_markdown()
-            self.assertIn("# Ana Chat History", md)
+            self.assertIn("# Joe Chat History", md)
             self.assertIn("## 2026-12-01", md)
             self.assertIn("Check storage health", md)
 
@@ -60,14 +59,14 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
 
     def test_memory_crud_for_all_categories(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            mem = MemoryStore(Path(tmp) / "ana_memory.json")
+            mem = MemoryStore(Path(tmp) / "joe_memory.json")
             mem.remember(
                 "Likes dark mode",
                 "playful",
                 person_note="Ali: brother",
                 pattern_note="Codes late at night",
                 micro_detail="Prefers tea over coffee",
-                open_loop="Finish Ana dashboard",
+                open_loop="Finish Joe dashboard",
                 bump_rapport=True,
             )
             self.assertTrue(mem.update_fact(0, "Likes cyberpunk dark mode"))
@@ -93,14 +92,13 @@ class Phase3DashboardAndHistoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cfg = Config(root=root)
-            db = HistoryDB(root / "ana.db")
-            db.log_turn("user", "Hello Ana", timestamp="2026-12-01 09:00:00")
-            db.log_turn("ana", "Hey, what are we building?", timestamp="2026-12-01 09:00:02")
-            mem = MemoryStore(root / "ana_memory.json")
+            db = HistoryDB(root / "joe.db")
+            db.log_turn("user", "Hello Joe", timestamp="2026-12-01 09:00:00")
+            db.log_turn("joe", "Hey, what are we building?", timestamp="2026-12-01 09:00:02")
+            mem = MemoryStore(root / "joe_memory.json")
             mem.add_fact("Uses Python 3.12")
-            trainer = SituationTrainer(root / "learned_situations.json")
 
-            dash = DashboardWindow(db, mem, trainer, config=cfg)
+            dash = DashboardWindow(db, mem, config=cfg)
             self.assertEqual(tuple(dash._nav_buttons.keys()), SIDEBAR_TABS)
             self.assertEqual(dash._stack.count(), 8)
             dash.refresh()

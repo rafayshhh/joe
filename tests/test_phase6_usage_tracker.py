@@ -12,12 +12,11 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from ana.core.config import Config
-from ana.core.history_db import HistoryDB
-from ana.core.memory import MemoryStore
-from ana.core.training import SituationTrainer
-from ana.core.usage import UsageTracker, extract_usage_metadata, format_key_label
-from ana.ui.dashboard import DashboardWindow
+from joe.core.config import Config
+from joe.core.history_db import HistoryDB
+from joe.core.memory import MemoryStore
+from joe.core.usage import UsageTracker, extract_usage_metadata, format_key_label
+from joe.ui.dashboard import DashboardWindow
 
 
 class Phase6UsageTrackerTests(unittest.TestCase):
@@ -38,7 +37,7 @@ class Phase6UsageTrackerTests(unittest.TestCase):
         self.assertEqual(format_key_label(2, "AIzaSyABCDEF9999"), "key #2 (...9999)")
 
         with tempfile.TemporaryDirectory() as tmp:
-            tracker = UsageTracker(Path(tmp) / "ana.db", daily_key_limit=5)
+            tracker = UsageTracker(Path(tmp) / "joe.db", daily_key_limit=5)
             for _ in range(4):
                 tracker.record_gemini(
                     feature="chat",
@@ -83,10 +82,9 @@ class Phase6UsageTrackerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             cfg = Config(root=root)
-            db = HistoryDB(root / "ana.db")
-            mem = MemoryStore(root / "ana_memory.json")
-            trainer = SituationTrainer(root / "learned_situations.json")
-            tracker = UsageTracker(root / "ana.db")
+            db = HistoryDB(root / "joe.db")
+            mem = MemoryStore(root / "joe_memory.json")
+            tracker = UsageTracker(root / "joe.db")
             tracker.record_gemini(
                 feature="chat",
                 action="respond",
@@ -97,7 +95,7 @@ class Phase6UsageTrackerTests(unittest.TestCase):
                 total_tokens=70,
             )
 
-            dash = DashboardWindow(db, mem, trainer, config=cfg, usage_tracker=tracker)
+            dash = DashboardWindow(db, mem, config=cfg, usage_tracker=tracker)
             dash.refresh()
             dash.switch_tab("Token Usage")
             self.assertIn("70", dash._usage_text.toPlainText())

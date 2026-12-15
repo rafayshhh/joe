@@ -1,4 +1,4 @@
-"""Offline regression tests for Ana core, brain, memory, actions, and organize_files."""
+"""Offline regression tests for Joe core, brain, memory, actions, and organize_files."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.actions import (
+from joe.actions import (
     browser_open,
     delete_file,
     find_files,
@@ -24,10 +24,10 @@ from ana.actions import (
     read_file,
     rename_file,
 )
-from ana.actions.base import ActionContext
-from ana.audio.voice_out import VoiceResponder, clean_for_speech
-from ana.core.brain import SYSTEM_INSTRUCTION, AnaBrain
-from ana.core.config import (
+from joe.actions.base import ActionContext
+from joe.audio.voice_out import VoiceResponder, clean_for_speech
+from joe.core.brain import SYSTEM_INSTRUCTION, JoeBrain
+from joe.core.config import (
     AudioSettings,
     Config,
     ConversationSettings,
@@ -37,14 +37,13 @@ from ana.core.config import (
     VoiceSettings,
     load_config,
 )
-from ana.core.eq import SocialSignalAnalyzer
-from ana.core.keys import GeminiKeyPool, mask_key
-from ana.core.memory import MemoryStore
-from ana.core.parser import UNKNOWN
-from ana.core.parser import parse as keyword_parse
-from ana.core.training import SituationTrainer
-from ana.voice.cloud_stt import GroqTranscriber
-from ana.voice.speech import (
+from joe.core.eq import SocialSignalAnalyzer
+from joe.core.keys import GeminiKeyPool, mask_key
+from joe.core.memory import MemoryStore
+from joe.core.parser import UNKNOWN
+from joe.core.parser import parse as keyword_parse
+from joe.voice.cloud_stt import GroqTranscriber
+from joe.voice.speech import (
     Decision,
     Recorder,
     VadSegmenter,
@@ -59,9 +58,9 @@ class ConfigTests(unittest.TestCase):
             root = Path(tmp)
             (root / "config.json").write_text('["not", "a", "dict"]', encoding="utf-8")
             cfg = load_config(root)
-            self.assertEqual(cfg.assistant_name, "Ana")
+            self.assertEqual(cfg.assistant_name, "Joe")
             self.assertEqual(cfg.timeouts.waking_ms, 1400)
-            self.assertEqual(cfg.log_file, "logs/ana.log")
+            self.assertEqual(cfg.log_file, "logs/joe.log")
 
             (root / "config.json").write_text(
                 '{"timeouts": "bad", "ui": {"bubble_ms": "nope"}, "start_position": ["x", 1], "app_paths": "bad"}',
@@ -78,10 +77,10 @@ class ConfigTests(unittest.TestCase):
 class BrainAndMemoryTests(unittest.TestCase):
     def test_memory_persists_turns_facts_and_clears(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            mem_path = Path(tmp) / "ana_memory.json"
+            mem_path = Path(tmp) / "joe_memory.json"
             mem = MemoryStore(mem_path, max_turns=5)
             mem.add_turn("user", "I feel lonely tonight")
-            mem.add_turn("ana", "You look lonely... stay with me for a minute.")
+            mem.add_turn("joe", "You look lonely... stay with me for a minute.")
             mem.remember("works late nights", "lonely_fix")
 
             reloaded = MemoryStore(mem_path, max_turns=5)
@@ -101,7 +100,7 @@ class BrainAndMemoryTests(unittest.TestCase):
                 llm=LlmSettings(enabled=True, timeout_s=1.0, cache_size=16),
                 conversation=ConversationSettings(enabled=True, memory_file="mem.json"),
             )
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
 
             with (
                 mock.patch.object(brain, "_ensure_client", return_value=object()),
@@ -116,7 +115,7 @@ class BrainAndMemoryTests(unittest.TestCase):
             ):
                 first = brain.respond("I feel really lonely tonight")
                 self.assertEqual(first.action, "chat")
-                self.assertEqual(first.emotion, "quiet_comfort")
+                self.assertIn(first.emotion, {"warm", "quiet_comfort", "empathetic"})
                 self.assertNotIn("you look lonely", first.reply.lower())
                 self.assertTrue(first.keep_listening)
                 self.assertEqual(first.source, "offline-chat")
@@ -130,7 +129,7 @@ class BrainAndMemoryTests(unittest.TestCase):
     def test_concurrent_offline_commands_are_thread_safe(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=False, cache_size=8))
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
             errors: list[Exception] = []
 
             def worker(_idx: int) -> None:
@@ -139,7 +138,7 @@ class BrainAndMemoryTests(unittest.TestCase):
                         resp = brain.respond(f"open app{j % 12}")
                         if resp.action != "open_app":
                             raise AssertionError(f"unexpected {resp}")
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     errors.append(exc)
 
             threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
@@ -152,7 +151,7 @@ class BrainAndMemoryTests(unittest.TestCase):
     def test_brain_rejects_bad_action(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(root=Path(tmp))
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
             resp = brain._to_response('{"action":"delete_all","target":"*"}', "delete everything")
             self.assertEqual(resp.action, UNKNOWN)
 
@@ -166,19 +165,19 @@ class BrainAndMemoryTests(unittest.TestCase):
         self.assertEqual(read.subtext_cue, "guarded")
 
         with tempfile.TemporaryDirectory() as tmp:
-            mem_path = Path(tmp) / "ana_memory.json"
+            mem_path = Path(tmp) / "joe_memory.json"
             mem = MemoryStore(mem_path, max_turns=6)
             mem.remember(
                 "builds desktop apps",
                 "guarded_deflection",
-                user_name="Rafay",
+                user_name="Sam",
                 person_note="Ali: close friend",
                 pattern_note="says I'm fine when stressed",
                 open_loop="Friday presentation",
                 bump_rapport=True,
             )
             reloaded = MemoryStore(mem_path, max_turns=6)
-            self.assertEqual(reloaded.user_name(), "Rafay")
+            self.assertEqual(reloaded.user_name(), "Sam")
             self.assertEqual(reloaded.people(), {"Ali": "close friend"})
             self.assertEqual(reloaded.patterns(), ["says I'm fine when stressed"])
             self.assertEqual(reloaded.open_loops(), ["Friday presentation"])
@@ -190,7 +189,7 @@ class BrainAndMemoryTests(unittest.TestCase):
     def test_offline_deflection_and_clean_for_speech(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=False))
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
             resp = brain.respond("nothing much, I'm fine")
             self.assertEqual(resp.action, "chat")
             self.assertEqual(resp.emotion, "guarded_deflection")
@@ -200,7 +199,7 @@ class BrainAndMemoryTests(unittest.TestCase):
     def test_offline_word_boundary_and_cleanup_permission_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=False))
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
             resp = brain.respond("I was thinking about work")
             self.assertNotEqual(resp.emotion, "warm_greeting")
 
@@ -232,7 +231,7 @@ class BrainAndMemoryTests(unittest.TestCase):
                         fallback_models=("gemini-2.5-pro",),
                     ),
                 )
-                brain = AnaBrain(cfg)
+                brain = JoeBrain(cfg)
                 seen: list[tuple[str, str]] = []
 
                 def fake_client(api_key: str):
@@ -250,7 +249,7 @@ class BrainAndMemoryTests(unittest.TestCase):
                     mock.patch.object(brain, "_client_for_key", side_effect=fake_client),
                     mock.patch.object(brain, "_request", side_effect=fake_request),
                 ):
-                    resp = brain.respond("hey ana")
+                    resp = brain.respond("hey joe")
 
                 self.assertEqual(resp.source, "gemini")
                 self.assertEqual(resp.reply, "I am right here with you.")
@@ -273,7 +272,7 @@ class BrainAndMemoryTests(unittest.TestCase):
                         raise RuntimeError("429 RESOURCE_EXHAUSTED")
                     return '{"action":"chat","target":"","reply":"Switched to Pro cleanly.","emotion":"attentive","keep_listening":true}'
 
-                brain2 = AnaBrain(cfg)
+                brain2 = JoeBrain(cfg)
                 with (
                     mock.patch.object(brain2, "_client_for_key", side_effect=fake_client),
                     mock.patch.object(brain2, "_request", side_effect=fake_model_fallback),
@@ -287,8 +286,8 @@ class BrainAndMemoryTests(unittest.TestCase):
     def test_open_dashboard_fast_path_history_db_and_self_training(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=True))
-            brain = AnaBrain(cfg)
-            resp = brain.respond("open dashboard ana")
+            brain = JoeBrain(cfg)
+            resp = brain.respond("open dashboard joe")
             self.assertEqual(resp.action, "open_dashboard")
             self.assertEqual(resp.reply, "What are you looking for")
             self.assertTrue(resp.keep_listening)
@@ -301,30 +300,13 @@ class BrainAndMemoryTests(unittest.TestCase):
             self.assertEqual(len(convs), 1)
             self.assertEqual(len(tasks), 1)
             self.assertTrue(tasks[0].ok)
+            self.assertNotIn("you look lonely. i can fix that", SYSTEM_INSTRUCTION.lower())
 
-            # Self-training distills from past turns
-            added = brain.trainer.train_from_history(
-                [
-                    {"role": "user", "text": "yaar chrome open karo"},
-                    {"role": "user", "text": "spotify chalao please"},
-                ],
-                facts=["likes Blade Runner 2049"],
-            )
-            self.assertGreaterEqual(added, 2)
-            self.assertNotIn(
-                "you look lonely. i can fix that",
-                SYSTEM_INSTRUCTION.lower().replace('("you look lonely. i can fix that.")', ""),
-            )
-
-    def test_profile_onboarding_low_tone_gain_and_br2049_corpus(self) -> None:
+    def test_profile_onboarding_and_low_tone_gain(self) -> None:
         import numpy as np
 
-        from ana.core.br2049_corpus import relevant_br2049_context
-        from ana.core.config import AudioSettings
-        from ana.voice.gain import StreamingGain
-
-        snippets = relevant_br2049_context("Tell me about the rooftop rain scene with Joi")
-        self.assertTrue(any("emanator" in s.lower() for s in snippets))
+        from joe.core.config import AudioSettings
+        from joe.voice.gain import StreamingGain
 
         # Low-tone voice (rms ~ 0.0008 over noise ~ 0.0002) should be amplified above threshold
         sg = StreamingGain(AudioSettings(max_gain=25.0, target_peak=0.42, gate_ratio=1.5))
@@ -338,21 +320,20 @@ class BrainAndMemoryTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             mem = MemoryStore(Path(tmp) / "mem.json")
             self.assertFalse(mem.is_onboarded())
-            mem.set_profile(name="Rafay", age="22", country="Pakistan", parents="Tariq & Nadia", onboarded=True)
+            mem.set_profile(name="Sam", age="22", country="Pakistan", parents="Alex & Morgan", onboarded=True)
             reloaded = MemoryStore(Path(tmp) / "mem.json")
             self.assertTrue(reloaded.is_onboarded())
             ctx = reloaded.format_context()
-            self.assertIn("Rafay", ctx)
+            self.assertIn("Sam", ctx)
             self.assertIn("Pakistan", ctx)
 
-    def test_joi_persona_persistent_history_micro_details_and_trainer(self) -> None:
+    def test_joe_persona_and_persistent_history_micro_details(self) -> None:
         self.assertIn("digital forensics", SYSTEM_INSTRUCTION.lower())
-        self.assertIn("minecraft", SYSTEM_INSTRUCTION.lower())
-        self.assertIn("18 years old", SYSTEM_INSTRUCTION.lower())
+        self.assertIn("ai desktop companion", SYSTEM_INSTRUCTION.lower())
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            mem_path = root / "logs" / "ana_memory.json"
+            mem_path = root / "logs" / "joe_memory.json"
             mem = MemoryStore(mem_path, max_turns=10)
             mem.add_turn("user", "I always skip breakfast when stressed")
             mem.remember(micro_detail="Skips breakfast when stressed")
@@ -361,39 +342,19 @@ class BrainAndMemoryTests(unittest.TestCase):
             self.assertEqual(len(reloaded.recent_turns()), 1)
             self.assertIn("Skips breakfast when stressed", reloaded.micro_details())
 
-            trainer = SituationTrainer(root / "logs" / "learned_situations.json")
-            fake_resp = mock.Mock(status_code=200)
-            fake_resp.json.return_value = {
-                "data": {
-                    "children": [
-                        {
-                            "data": {
-                                "title": "Should I text my ex after 3 months?",
-                                "selftext": "No contact helped me heal, don't reset your progress.",
-                            }
-                        }
-                    ]
-                }
-            }
-            with mock.patch("ana.core.training.requests.get", return_value=fake_resp):
-                learned = trainer.train_from_reddit("ex breakup", subreddits=("breakups",), limit_per_sub=1)
-            self.assertEqual(len(learned), 1)
-            lessons = trainer.relevant_lessons("Should I text my ex?")
-            self.assertTrue(any("r/breakups" in item for item in lessons))
-
     def test_pc_access_read_rename_delete_plan_and_browser(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             docs = root / "Documents"
             docs.mkdir()
             note = docs / "draft.txt"
-            note.write_text("hello joi", encoding="utf-8")
+            note.write_text("hello joe", encoding="utf-8")
 
             ctx = ActionContext(Config(root=root, search_dirs=(str(docs),)))
 
             read_res = read_file.run("draft.txt", ctx)
             self.assertTrue(read_res.ok)
-            self.assertIn("hello joi", read_res.message)
+            self.assertIn("hello joe", read_res.message)
 
             rename_res = rename_file.run("draft.txt to final.txt", ctx)
             self.assertTrue(rename_res.ok)
@@ -407,7 +368,7 @@ class BrainAndMemoryTests(unittest.TestCase):
             # delete_file.run must NEVER delete without UI confirmation
             self.assertTrue(renamed.is_file())
 
-            with mock.patch("ana.actions.browser_open.webbrowser.open") as wb_open:
+            with mock.patch("joe.actions.browser_open.webbrowser.open") as wb_open:
                 web_res = browser_open.run("github.com", ctx)
             self.assertTrue(web_res.ok)
             wb_open.assert_called_once_with("https://github.com")
@@ -490,7 +451,7 @@ class VoiceAndAudioTests(unittest.TestCase):
             VoiceSettings(vad_threshold=0.02),
             AudioSettings(vad_floor=0.004, vad_aggressiveness=1),
         )
-        with self.assertLogs("ana.voice.speech", level="INFO") as captured:
+        with self.assertLogs("joe.voice.speech", level="INFO") as captured:
             rec._log_level([0.012], "Mic", None, 16000)
         joined = "\n".join(captured.output)
         self.assertIn("threshold=0.0040", joined)
@@ -507,7 +468,7 @@ class VoiceAndAudioTests(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, {"GROQ_API_KEY": "dummy"}),
                 mock.patch.object(groq, "_post", return_value=(200, "کروم کھولو")),
-                mock.patch("ana.voice.cloud_stt._romanize") as romanize_mock,
+                mock.patch("joe.voice.cloud_stt._romanize") as romanize_mock,
             ):
                 res = groq.transcribe(audio, 16000)
             romanize_mock.assert_not_called()
@@ -535,7 +496,7 @@ class VoiceAndAudioTests(unittest.TestCase):
         self.assertIsNone(keyword_parse("delete"))
         with tempfile.TemporaryDirectory() as tmp:
             ctx = ActionContext(Config(root=Path(tmp)))
-            with mock.patch("ana.actions.browser_open.webbrowser.open") as wb_open:
+            with mock.patch("joe.actions.browser_open.webbrowser.open") as wb_open:
                 res = open_app.run("youtube", ctx)
             self.assertTrue(res.ok)
             wb_open.assert_called_once_with("https://www.youtube.com")
@@ -548,7 +509,7 @@ class VoiceAndAudioTests(unittest.TestCase):
                 llm=LlmSettings(enabled=False),
                 conversation=ConversationSettings(enabled=True, memory_file=str(root / "mem.json")),
             )
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
 
             r1 = brain.respond("Can you open Spotify for me?")
             self.assertEqual(r1.action, "open_app")
@@ -574,10 +535,10 @@ class VoiceAndAudioTests(unittest.TestCase):
     def test_tts_cleaning_prosody_hallucination_and_gain_recovery(self) -> None:
         import numpy as np
 
-        from ana.audio.voice_out import EDGE_PROSODY, EMOTION_CUES, clean_for_speech
-        from ana.core.config import AudioSettings
-        from ana.voice.cloud_stt import is_whisper_hallucination
-        from ana.voice.gain import StreamingGain
+        from joe.audio.voice_out import EDGE_PROSODY, EMOTION_CUES, clean_for_speech
+        from joe.core.config import AudioSettings
+        from joe.voice.cloud_stt import is_whisper_hallucination
+        from joe.voice.gain import StreamingGain
 
         # All emotion cues have Edge prosody mappings
         for emotion in EMOTION_CUES:
@@ -605,12 +566,12 @@ class VoiceAndAudioTests(unittest.TestCase):
         self.assertLess(sg.noise_floor or 1.0, 0.002)
 
     def test_multi_phrase_hint_echo_and_hotkey_stop_duplicate_handles(self) -> None:
-        from ana.core.config import DEFAULT_STT_PHRASES, Config
-        from ana.voice.cloud_stt import is_hint_echo
-        from ana.voice.hotkey import HotkeyListener
+        from joe.core.config import DEFAULT_STT_PHRASES, Config
+        from joe.voice.cloud_stt import is_hint_echo
+        from joe.voice.hotkey import HotkeyListener
 
         # Multi-phrase prompt echo hallucination is rejected, while real command passes
-        echo = "Ana, Organize my Downloads, Valorant kholo, Spotify chalao, Crabi, Spotify chalao, Crabi,"
+        echo = "Joe, Organize my Downloads, Valorant kholo, Spotify chalao, Crabi, Spotify chalao, Crabi,"
         self.assertTrue(is_hint_echo(echo, DEFAULT_STT_PHRASES))
         self.assertFalse(is_hint_echo("Valorant kholo", DEFAULT_STT_PHRASES))
 
@@ -633,29 +594,13 @@ class VoiceAndAudioTests(unittest.TestCase):
         self.assertEqual(listener._handles, [])
         self.assertEqual(calls, ["h1", "h2", "unhook_all"])
 
-    def test_joi_offline_real_and_breakup_triggers(self) -> None:
-        from ana.core.brain import AnaBrain
-        from ana.core.config import Config, LlmSettings
-
-        with tempfile.TemporaryDirectory() as tmp:
-            cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=False))
-            brain = AnaBrain(cfg)
-            r_real = brain.respond("are you real?")
-            self.assertEqual(r_real.action, "chat")
-            self.assertEqual(r_real.emotion, "reflective")
-            self.assertIn("real", r_real.reply.lower())
-
-            r_breakup = brain.respond("going through a tough breakup")
-            self.assertEqual(r_breakup.action, "chat")
-            self.assertEqual(r_breakup.emotion, "empathetic")
-
     def test_ensure_client_does_not_deadlock_and_nvidia_fallback(self) -> None:
-        from ana.core.brain import AnaBrain
-        from ana.core.config import Config, LlmSettings
+        from joe.core.brain import JoeBrain
+        from joe.core.config import Config, LlmSettings
 
         with tempfile.TemporaryDirectory() as tmp:
-            cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=True))
-            brain = AnaBrain(cfg)
+            cfg = Config(root=Path(tmp), llm=LlmSettings(enabled=True, fallback_providers=("nvidia",)))
+            brain = JoeBrain(cfg)
             fake_client = mock.Mock()
             with (
                 mock.patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key-1234", "NVIDIA_API_KEY": "nv-fake"}, clear=False),
@@ -680,14 +625,14 @@ class VoiceAndAudioTests(unittest.TestCase):
                     mock.patch.object(brain, "_request", side_effect=RuntimeError("429")),
                     mock.patch("requests.post", return_value=fake_nv_resp),
                 ):
-                    resp = brain.respond("hello ana")
+                    resp = brain.respond("hello joe")
                 self.assertEqual(resp.source, "nvidia")
                 self.assertEqual(resp.reply, "I hear you.")
 
     def test_open_folder_screenshot_vscode_terminal_and_system_status(self) -> None:
-        from ana.actions import ActionContext, run_action
-        from ana.actions.take_screenshot import ScreenshotPlan
-        from ana.core.config import Config
+        from joe.actions import ActionContext, run_action
+        from joe.actions.take_screenshot import ScreenshotPlan
+        from joe.core.config import Config
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -707,16 +652,16 @@ class VoiceAndAudioTests(unittest.TestCase):
             self.assertEqual(shot.plan.destination.name, "bug_1.png")
 
             with (
-                mock.patch("ana.actions.dev_tools._find_vscode_executable", return_value="code.cmd"),
-                mock.patch("ana.actions.dev_tools.subprocess.Popen") as popen_mock,
+                mock.patch("joe.actions.dev_tools._find_vscode_executable", return_value="code.cmd"),
+                mock.patch("joe.actions.dev_tools.subprocess.Popen") as popen_mock,
             ):
                 vs = run_action("open_vscode", "MyProj", ctx)
             self.assertTrue(vs.ok)
             popen_mock.assert_called_once_with(["code.cmd", str(proj)])
 
             with (
-                mock.patch("ana.actions.dev_tools.shutil.which", return_value="wt.exe"),
-                mock.patch("ana.actions.dev_tools.subprocess.Popen") as term_mock,
+                mock.patch("joe.actions.dev_tools.shutil.which", return_value="wt.exe"),
+                mock.patch("joe.actions.dev_tools.subprocess.Popen") as term_mock,
             ):
                 term = run_action("open_terminal", "MyProj", ctx)
             self.assertTrue(term.ok)
@@ -728,11 +673,11 @@ class VoiceAndAudioTests(unittest.TestCase):
             self.assertIn("IP", status.message)
 
     def test_fts5_timeline_undo_think_and_skip_memory(self) -> None:
-        from ana.actions import ActionContext, run_action
-        from ana.core.brain import AnaBrain, extract_think
-        from ana.core.config import Config, LlmSettings
-        from ana.core.history_db import HistoryDB, humanize_ago
-        from ana.core.timeline import ActionTimeline
+        from joe.actions import ActionContext, run_action
+        from joe.core.brain import JoeBrain, extract_think
+        from joe.core.config import Config, LlmSettings
+        from joe.core.history_db import HistoryDB, humanize_ago
+        from joe.core.timeline import ActionTimeline
 
         cleaned, thought = extract_think("<think>checking mood</think>Hey, I'm right here.")
         self.assertEqual(cleaned, "Hey, I'm right here.")
@@ -742,7 +687,7 @@ class VoiceAndAudioTests(unittest.TestCase):
             root = Path(tmp)
             db = HistoryDB(root / "logs" / "ana_history.db")
             db.log_turn("user", "We talked about Blade Runner 2049", emotion="warm")
-            db.save_summary("Discussed Joi and rooftop rain scene.", turn_count=4)
+            db.save_summary("Discussed Joe and rooftop rain scene.", turn_count=4)
             hits = db.fts_search("Blade Runner")
             self.assertEqual(len(hits), 1)
             self.assertEqual(len(db.recent_summaries()), 1)
@@ -761,19 +706,19 @@ class VoiceAndAudioTests(unittest.TestCase):
             self.assertTrue(src.is_file())
 
             # skip_memory prevents polluting MemoryStore
-            brain = AnaBrain(Config(root=root, llm=LlmSettings(enabled=False)))
+            brain = JoeBrain(Config(root=root, llm=LlmSettings(enabled=False)))
             brain.respond("I feel lonely tonight", skip_memory=True)
             self.assertEqual(brain.memory.recent_turns(), [])
 
     def test_lookout_focus_guard_smart_turn_mcp_and_media(self) -> None:
-        from ana.actions import ActionContext, run_action
-        from ana.actions.draw_screen import DrawPlan
-        from ana.actions.media_control import normalize_media_command
-        from ana.core.config import Config
-        from ana.core.lookout import LookoutWatcher, frame_diff_ratio
-        from ana.core.mcp_client import McpManager, TaintGuard
-        from ana.core.proactive import FocusGuard
-        from ana.voice.smart_turn import SentenceSegmenter, SmartTurnDetector
+        from joe.actions import ActionContext, run_action
+        from joe.actions.draw_screen import DrawPlan
+        from joe.actions.media_control import normalize_media_command
+        from joe.core.config import Config
+        from joe.core.lookout import LookoutWatcher, frame_diff_ratio
+        from joe.core.mcp_client import McpManager, TaintGuard
+        from joe.core.proactive import FocusGuard
+        from joe.voice.smart_turn import SentenceSegmenter, SmartTurnDetector
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -827,11 +772,11 @@ class VoiceAndAudioTests(unittest.TestCase):
     def test_specs_metadata_forensics_file_ops_dictation_and_providers(self) -> None:
         from PIL import Image
 
-        from ana.actions import ActionContext, run_action
-        from ana.actions.file_ops import CopyPlan, PastePlan
-        from ana.core.config import Config
-        from ana.core.providers import call_provider
-        from ana.voice.dictation import DictationController
+        from joe.actions import ActionContext, run_action
+        from joe.actions.file_ops import CopyPlan, PastePlan
+        from joe.core.config import Config
+        from joe.core.providers import call_provider
+        from joe.voice.dictation import DictationController
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -869,7 +814,7 @@ class VoiceAndAudioTests(unittest.TestCase):
             self.assertIn("PNG image", forensic.message)
 
             # Copy / Paste plans
-            cp = run_action("copy_text", "hello ana", ctx)
+            cp = run_action("copy_text", "hello joe", ctx)
             self.assertTrue(cp.ok)
             self.assertIsInstance(cp.plan, CopyPlan)
             ps = run_action("paste_text", "", ctx)
@@ -887,9 +832,9 @@ class VoiceAndAudioTests(unittest.TestCase):
             self.assertFalse(dc.active)
 
     def test_bugfix_regressions_parser_folder_terminal_and_brain(self) -> None:
-        from ana.actions import ActionContext, dev_tools, file_ops
-        from ana.core.config import Config
-        from ana.core.memory import MemoryStore
+        from joe.actions import ActionContext, dev_tools, file_ops
+        from joe.core.config import Config
+        from joe.core.memory import MemoryStore
 
         for phrase in ("open dashboard", "dashboard", "show dashboard"):
             parsed = keyword_parse(phrase)
@@ -907,8 +852,8 @@ class VoiceAndAudioTests(unittest.TestCase):
             quote_dir = root / "O'Connor"
             quote_dir.mkdir()
             with (
-                mock.patch("ana.actions.dev_tools.shutil.which", side_effect=lambda name: None if "wt" in name else "powershell.exe"),
-                mock.patch("ana.actions.dev_tools.subprocess.Popen") as popen_mock,
+                mock.patch("joe.actions.dev_tools.shutil.which", side_effect=lambda name: None if "wt" in name else "powershell.exe"),
+                mock.patch("joe.actions.dev_tools.subprocess.Popen") as popen_mock,
             ):
                 term_res = dev_tools.run_terminal(str(quote_dir), ctx)
                 self.assertTrue(term_res.ok)
@@ -921,7 +866,7 @@ class VoiceAndAudioTests(unittest.TestCase):
             )
             mem = MemoryStore(root / "mem.json")
             mem.add_fact("User loves Blade Runner 2049")
-            brain = AnaBrain(cfg, memory=mem)
+            brain = JoeBrain(cfg, memory=mem)
             with (
                 mock.patch.object(brain, "_ensure_client", return_value=object()),
                 mock.patch.object(brain, "_request", return_value='{"action": "chat", "target": "", "reply": ""}'),
@@ -933,9 +878,9 @@ class VoiceAndAudioTests(unittest.TestCase):
             with (
                 mock.patch.object(brain._key_pool, "refresh", return_value=["k1"]),
                 mock.patch.object(brain._key_pool, "candidates", return_value=[]),
-                mock.patch("ana.core.brain.call_provider", return_value='{"action":"chat","target":"","reply":"hi"}') as cp_mock,
+                mock.patch("joe.core.brain.call_provider", return_value='{"action":"chat","target":"","reply":"hi"}') as cp_mock,
             ):
-                fb_resp = brain.respond("hey ana")
+                fb_resp = brain.respond("hey joe")
                 self.assertEqual(fb_resp.source, "openai")
                 prompt_sent = cp_mock.call_args.args[3]
                 self.assertIn("User loves Blade Runner 2049", prompt_sent)

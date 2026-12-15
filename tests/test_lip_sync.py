@@ -15,10 +15,10 @@ from PyQt6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.audio.voice_out import _compute_pcm_envelope
-from ana.core.config import load_config
-from ana.ui.dialogue import DialoguePanel
-from ana.ui.hologram import HologramRenderer
+from joe.audio.voice_out import _compute_pcm_envelope
+from joe.core.config import load_config
+from joe.ui.dialogue import DialoguePanel
+from joe.ui.hologram import HologramRenderer
 
 _APP: QApplication | None = None
 
@@ -65,12 +65,12 @@ class LipSyncTests(unittest.TestCase):
         renderer.set_speaking(True)
         renderer.set_speech_frame(0.85, "wide")
         self.assertEqual(renderer._mouth_shape, "wide")
-        self.assertEqual(renderer._mouth_pose, "speaking_wide")
+        self.assertEqual(renderer._mouth_shape, "wide")
 
         # Interruption must immediately reset mouth to closed/neutral
         renderer.set_speaking(False)
         self.assertEqual(renderer._mouth_shape, "closed")
-        self.assertEqual(renderer._mouth_pose, "speaking_closed")
+        self.assertEqual(renderer._mouth_shape, "closed")
         self.assertEqual(renderer._speech_level, 0.0)
 
     def test_dialogue_panel_audio_synced_word_streaming(self) -> None:

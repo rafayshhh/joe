@@ -16,8 +16,8 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.core.config import load_config
-from ana.voice.speech import (
+from joe.core.config import load_config
+from joe.voice.speech import (
     describe_input,
     list_input_devices,
     resolve_device,

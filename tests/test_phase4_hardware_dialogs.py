@@ -12,17 +12,17 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PyQt6.QtWidgets import QApplication
 
-from ana.actions.base import ActionContext
-from ana.actions.system_specs import (
+from joe.actions.base import ActionContext
+from joe.actions.system_specs import (
     HardwareDialogPlan,
     run_storage_health,
     run_temperatures,
 )
-from ana.actions.system_specs import run as run_sys_specs
-from ana.core.brain import AnaBrain
-from ana.core.config import Config, LlmSettings
-from ana.core.parser import parse
-from ana.ui.hardware_dialogs import HardwareDiagnosticDialog
+from joe.actions.system_specs import run as run_sys_specs
+from joe.core.brain import JoeBrain
+from joe.core.config import Config, LlmSettings
+from joe.core.parser import parse
+from joe.ui.hardware_dialogs import HardwareDiagnosticDialog
 
 
 class Phase4HardwareDialogsTests(unittest.TestCase):
@@ -48,7 +48,7 @@ class Phase4HardwareDialogsTests(unittest.TestCase):
 
         # Brain fast-path does not require LLM
         with tempfile.TemporaryDirectory() as tmp:
-            brain = AnaBrain(Config(root=Path(tmp), llm=LlmSettings(enabled=True)))
+            brain = JoeBrain(Config(root=Path(tmp), llm=LlmSettings(enabled=True)))
             resp = brain.respond("ssd health")
             self.assertEqual(resp.action, "storage_health")
             self.assertEqual(resp.source, "fast-path")
@@ -57,8 +57,8 @@ class Phase4HardwareDialogsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = ActionContext(Config(root=Path(tmp)))
             with (
-                mock.patch("ana.actions.system_specs._run_ps", return_value=""),
-                mock.patch("ana.actions.system_specs.is_admin", return_value=False),
+                mock.patch("joe.actions.system_specs._run_ps", return_value=""),
+                mock.patch("joe.actions.system_specs.is_admin", return_value=False),
             ):
                 res = run_storage_health("", ctx)
             self.assertTrue(res.ok)
@@ -75,16 +75,16 @@ class Phase4HardwareDialogsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ctx = ActionContext(Config(root=Path(tmp)))
             with (
-                mock.patch("ana.actions.system_specs._cpu_temp", return_value="52.0°C"),
-                mock.patch("ana.actions.system_specs._gpu_temp", return_value="48°C (RTX)"),
-                mock.patch("ana.actions.system_specs.collect_storage_health", return_value={"devices": [{"model": "NVMe0", "temp": "39°C", "status": "green"}], "volumes": [], "admin_note": ""}),
+                mock.patch("joe.actions.system_specs._cpu_temp", return_value="52.0°C"),
+                mock.patch("joe.actions.system_specs._gpu_temp", return_value="48°C (RTX)"),
+                mock.patch("joe.actions.system_specs.collect_storage_health", return_value={"devices": [{"model": "NVMe0", "temp": "39°C", "status": "green"}], "volumes": [], "admin_note": ""}),
             ):
                 t_res = run_temperatures("", ctx)
             self.assertTrue(t_res.ok)
             self.assertIn("52.0°C", t_res.message)
             self.assertIsInstance(t_res.plan, HardwareDialogPlan)
 
-            with mock.patch("ana.actions.system_specs._run_ps", return_value="MockCPU"):
+            with mock.patch("joe.actions.system_specs._run_ps", return_value="MockCPU"):
                 s_res = run_sys_specs("", ctx)
             self.assertTrue(s_res.ok)
             self.assertIsInstance(s_res.plan, HardwareDialogPlan)

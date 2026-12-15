@@ -9,19 +9,19 @@ from unittest import mock
 
 import numpy as np
 
-from ana.audio.voice_out import clean_for_speech, edge_rate_for_speed
-from ana.core.brain import AnaBrain
-from ana.core.config import Config, LlmSettings, SttSettings, load_config
-from ana.core.parser import fuzzy_correct_command
-from ana.voice.cloud_stt import GroqTranscriber
+from joe.audio.voice_out import clean_for_speech, edge_rate_for_speed
+from joe.core.brain import JoeBrain
+from joe.core.config import Config, LlmSettings, SttSettings, load_config
+from joe.core.parser import fuzzy_correct_command
+from joe.voice.cloud_stt import GroqTranscriber
 
 
 class Phase2SpeechAndTtsTests(unittest.TestCase):
     def test_config_defaults_have_stt_hints_vad_and_tts_speed(self) -> None:
         cfg = load_config(Path("nonexistent_config_for_test.json"))
         self.assertEqual(cfg.stt.language_hint, "en")
-        self.assertIn("Ana", cfg.stt.prompt_phrases)
-        self.assertIn("Rafay", cfg.stt.prompt_phrases)
+        self.assertIn("Joe", cfg.stt.prompt_phrases)
+        self.assertIn("Joe stop", cfg.stt.prompt_phrases)
         self.assertAlmostEqual(cfg.tts.speed, 1.15, places=2)
         self.assertGreaterEqual(cfg.audio.pre_roll_seconds, 0.5)
         self.assertGreaterEqual(cfg.audio.silence_end_seconds, 1.5)
@@ -68,7 +68,7 @@ class Phase2SpeechAndTtsTests(unittest.TestCase):
                 llm=LlmSettings(enabled=False),
                 app_paths={"chrome": "chrome.exe"},
             )
-            brain = AnaBrain(cfg)
+            brain = JoeBrain(cfg)
             r1 = brain.respond("open chrmx", input_mode="voice")
             self.assertEqual(r1.action, "chat")
             self.assertTrue(r1.clarifying_needed)
@@ -80,7 +80,7 @@ class Phase2SpeechAndTtsTests(unittest.TestCase):
 
     def test_clean_for_speech_strips_markdown_emojis_and_stage_directions(self) -> None:
         raw = (
-            "### Hey Rafay 😊 *smiles warmly* (chuckles) [sighs] "
+            "### Hey Sam 😊 *smiles warmly* (chuckles) [sighs] "
             "Check [this link](https://example.com) and `main.py`! 🚀"
         )
         cleaned = clean_for_speech(raw)
@@ -90,7 +90,7 @@ class Phase2SpeechAndTtsTests(unittest.TestCase):
         self.assertNotIn("chuckles", cleaned)
         self.assertNotIn("sighs", cleaned)
         self.assertNotIn("https://", cleaned)
-        self.assertIn("Hey Rafay", cleaned)
+        self.assertIn("Hey Sam", cleaned)
         self.assertIn("this link", cleaned)
         self.assertIn("main.py", cleaned)
 

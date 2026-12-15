@@ -16,18 +16,18 @@ from PyQt6.QtWidgets import QApplication
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.actions.organize_files import FileMove, MovePlan
-from ana.audio.sounds import ensure_default_chime
-from ana.core.config import Config, Timeouts, VoiceSettings
-from ana.core.state import State, StateMachine
-from ana.ui.bubble import SpeechBubble
-from ana.ui.dialogue import DialoguePanel
-from ana.ui.hologram import HologramMood, HologramRenderer
-from ana.ui.organize_preview import OrganizePreviewWindow
-from ana.ui.results import FileResultsWindow
-from ana.voice.hotkey import HotkeyListener
-from ana.voice.listener import VoiceListener
-from ana.voice.wake_listener import WakeWordListener
+from joe.actions.organize_files import FileMove, MovePlan
+from joe.audio.sounds import ensure_default_chime
+from joe.core.config import Config, Timeouts, VoiceSettings
+from joe.core.state import State, StateMachine
+from joe.ui.bubble import SpeechBubble
+from joe.ui.dialogue import DialoguePanel
+from joe.ui.hologram import HologramMood, HologramRenderer
+from joe.ui.organize_preview import OrganizePreviewWindow
+from joe.ui.results import FileResultsWindow
+from joe.voice.hotkey import HotkeyListener
+from joe.voice.listener import VoiceListener
+from joe.voice.wake_listener import WakeWordListener
 
 _APP: QApplication | None = None
 
@@ -84,7 +84,7 @@ class StateMachineTests(unittest.TestCase):
         machine.wake()
         self.assertEqual(machine.state, State.WAKING)
         # Repeated wake() while WAKING or LISTENING should be a quiet no-op
-        with self.assertNoLogs("ana.core.state", level="WARNING"):
+        with self.assertNoLogs("joe.core.state", level="WARNING"):
             machine.wake()
             machine._transition(State.LISTENING)
             machine.wake()
@@ -186,9 +186,8 @@ class UiTests(unittest.TestCase):
         renderer = HologramRenderer(cfg)
         renderer.set_state(State.WAKING)
         self.assertEqual(renderer._mood, HologramMood.WAKING)
-        renderer.set_emotion("lonely_fix")
-        self.assertEqual(renderer._mood, HologramMood.LONELY_FIX)
-        self.assertEqual(renderer._current_pose, "reaching")
+        renderer.set_emotion("error")
+        self.assertGreater(renderer._error_glitch_ticks, 0)
 
         panel = DialoguePanel()
         panel.show_message("You look lonely... I can fix that.", status="PRESENT")
@@ -200,7 +199,7 @@ class UiTests(unittest.TestCase):
     def test_speech_bubble_clamped_to_screen(self) -> None:
         _ensure_qapp()
         bubble = SpeechBubble()
-        bubble.say("Hello Ana", 1000)
+        bubble.say("Hello Joe", 1000)
         bubble.set_anchor(bubble.screen().availableGeometry().topLeft())
         bubble._reposition()
         area = bubble.screen().availableGeometry()
@@ -228,7 +227,7 @@ class UiTests(unittest.TestCase):
             missing = root / "gone.txt"
             win.show_results("Found", [missing], win.geometry())
             item = win._list.item(0)
-            with mock.patch("ana.ui.results.os.startfile") as startfile_mock:
+            with mock.patch("joe.ui.results.os.startfile") as startfile_mock:
                 win._list.itemDoubleClicked.emit(item)
                 win._list.itemActivated.emit(item)
             startfile_mock.assert_not_called()
@@ -250,14 +249,13 @@ class UiTests(unittest.TestCase):
         renderer = HologramRenderer(cfg)
         renderer.set_hovered(True)
         self.assertTrue(renderer._hovered)
-        renderer.trigger_joi_gesture()
-        self.assertEqual(renderer._mood, HologramMood.LONELY_FIX)
-        self.assertEqual(renderer._current_pose, "reaching")
+        renderer.trigger_joe_gesture()
+        self.assertGreater(renderer._click_pulse, 0.5)
 
     def test_wake_listener_recovers_from_portaudio_error_and_feeds_silence_tail(self) -> None:
         import numpy as np
 
-        from ana.voice.wakeword import WakeWordDetector
+        from joe.voice.wakeword import WakeWordDetector
 
         _ensure_qapp()
 
@@ -321,10 +319,10 @@ class UiTests(unittest.TestCase):
         fake_sd.query_hostapis.return_value = {"name": "MME"}
 
         with (
-            mock.patch("ana.voice.wake_listener.sounddevice", return_value=fake_sd),
-            mock.patch("ana.voice.wake_listener.resolve_device", return_value=None),
-            mock.patch("ana.voice.wake_listener.open_rate_for_device", return_value=16000),
-            mock.patch("ana.voice.wake_listener.time.sleep"),
+            mock.patch("joe.voice.wake_listener.sounddevice", return_value=fake_sd),
+            mock.patch("joe.voice.wake_listener.resolve_device", return_value=None),
+            mock.patch("joe.voice.wake_listener.open_rate_for_device", return_value=16000),
+            mock.patch("joe.voice.wake_listener.time.sleep"),
         ):
             wake._active.set()
             wake._loop()
@@ -334,13 +332,13 @@ class UiTests(unittest.TestCase):
         self.assertGreaterEqual(detector.frames, 2)
 
     def test_ink_overlay_window_modes_and_voice_generation_guard(self) -> None:
-        from ana.audio.voice_out import VoiceResponder
-        from ana.ui.ink_overlay import InkOverlay
-        from ana.ui.window import AnaWindow
+        from joe.audio.voice_out import VoiceResponder
+        from joe.ui.ink_overlay import InkOverlay
+        from joe.ui.window import JoeWindow
 
         _ensure_qapp()
         cfg = Config()
-        win = AnaWindow(cfg)
+        win = JoeWindow(cfg)
         win.set_compact_mode(True)
         self.assertLess(win.width(), cfg.sprite_size)
         win.set_compact_mode(False)
@@ -360,19 +358,21 @@ class UiTests(unittest.TestCase):
         self.assertGreater(tts._speech_generation, gen_before)
 
     def test_wakeword_stop_only_accepted_in_barge_in_mode(self) -> None:
-        from ana.core.config import Config, VoiceSettings, WakeWordSettings
-        from ana.voice.wake_listener import WakeWordListener
-        from ana.voice.wakeword import VoskWakeWordDetector
+        from joe.core.config import Config, VoiceSettings, WakeWordSettings
+        from joe.voice.wake_listener import WakeWordListener
+        from joe.voice.wakeword import VoskWakeWordDetector
 
         detector = VoskWakeWordDetector(WakeWordSettings(), VoiceSettings())
         self.assertFalse(detector._accepts("stop"))
-        self.assertFalse(detector._accepts("ana stop"))
-        self.assertTrue(detector._accepts("ana"))
+        self.assertFalse(detector._accepts("joe stop"))
+        self.assertTrue(detector._accepts("joe"))
 
         listener = WakeWordListener(Config(), detector=detector)
         listener.set_barge_in(True)
+        self.assertFalse(detector._accepts("joe"))
+        self.assertFalse(detector._accepts("hey joe"))
         self.assertTrue(detector._accepts("stop"))
-        self.assertTrue(detector._accepts("ana stop"))
+        self.assertTrue(detector._accepts("joe stop"))
         listener.set_barge_in(False)
         self.assertFalse(detector._accepts("stop"))
 

@@ -1,4 +1,4 @@
-"""Keyword parser checks, including Ana wake words, organize, sleep, and play titles."""
+"""Keyword parser checks, including Joe wake words, organize, sleep, and play titles."""
 
 from __future__ import annotations
 
@@ -7,15 +7,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ana.core.parser import parse
+from joe.core.parser import parse
 
 # phrase, action, target
 CASES = [
     ("play dar e nijat ep 30", "play_video", "dar e nijat ep 30"),
     ("play apna mujhe to laga song", "play_song", "apna mujhe to laga"),
     ("play shape of you", "play_song", "shape of you"),
-    ("hey ana please play believers", "play_song", "believers"),
-    ("ana play bohemian rhapsody", "play_song", "bohemian rhapsody"),
+    ("hey joe please play believers", "play_song", "believers"),
+    ("joe play bohemian rhapsody", "play_song", "bohemian rhapsody"),
     ("dar e nijat episode 30", "play_video", "dar e nijat episode 30"),
     ("watch inception", "play_song", "inception"),
     ("dekho dar e nijat ep 30", "play_video", "dar e nijat ep 30"),
@@ -34,7 +34,7 @@ CASES = [
     ("open chrome for me please", "open_app", "chrome"),
     ("can you open spotify for me?", "open_app", "spotify"),
     ("can you just open spotify for me?", "open_app", "spotify"),
-    ("hey ana could you please launch discord", "open_app", "discord"),
+    ("hey joe could you please launch discord", "open_app", "discord"),
     ("would you play bohemian rhapsody for me", "play_song", "bohemian rhapsody"),
     ("organize my downloads", "organize_files", "downloads"),
     ("arrange my downloads", "organize_files", "downloads"),
@@ -48,9 +48,9 @@ CASES = [
     ("take a screenshot named bug1", "take_screenshot", "bug1"),
     ("open terminal", "open_terminal", ""),
     ("open terminal in desktop", "open_terminal", "desktop"),
-    ("open ana in vscode", "open_vscode", "ana"),
+    ("open joe in vscode", "open_vscode", "joe"),
     ("system status", "system_status", ""),
-    ("goodnight ana", "sleep", ""),
+    ("goodnight joe", "sleep", ""),
 ]
 
 

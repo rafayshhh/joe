@@ -1,5 +1,5 @@
 {
-  "assistant_name": "Ana",
+  "assistant_name": "Joe",
   "autostart_delay_seconds": 10,
   "sprite_size": 240,
   "always_on_top": true,
@@ -13,6 +13,7 @@
   },
   "ui": {
     "bubble_ms": 6500,
+    "reduced_motion": false,
     "input_width": 320,
     "dialogue_width": 340,
     "dialogue_max_height": 260
@@ -20,12 +21,12 @@
   "hologram": {
     "fps": 45,
     "scanlines": false,
-    "glitch_effects": true,
-    "glitch_intensity": 0.55,
-    "flicker_amount": 0.05,
+    "glitch_effects": false,
+    "glitch_intensity": 0.2,
+    "flicker_amount": 0.0,
     "cursor_tracking": true,
     "lip_sync": true,
-    "particles": true,
+    "particles": false,
     "materialize_ms": 550,
     "quality": "auto",
     "idle_opacity": 0.62,
@@ -55,18 +56,7 @@
     "speech_start_timeout_s": 8,
     "vad_threshold": 0.0018,
     "hotkey": "f9",
-    "barge_in_enabled": false,
-    "_available_input_devices": [
-      "0: Microsoft Sound Mapper - Input (MME)",
-      "1: Internal Microphone (Conexant I (MME)",
-      "4: Primary Sound Capture Driver (Windows DirectSound)",
-      "5: Internal Microphone (Conexant ISST Audio) (Windows DirectSound)",
-      "9: Internal Microphone (Conexant ISST Audio) (Windows WASAPI)",
-      "10: Microphone Array (Conexant ISST Audio capture) (Windows WDM-KS)",
-      "11: Stereo Mix (Conexant ISST Stereo Mix) (Windows WDM-KS)",
-      "14: Input (Conexant ISST Audio output) (Windows WDM-KS)"
-    ],
-    "_input_device_help": "null uses the Windows default. Set an index number or part of a device name from _available_input_devices.",
+    "barge_in_enabled": true,
     "_model_help": "vosk-model-small-en-us-0.15 is ~40MB. For better accuracy use vosk-model-en-us-0.22 (~1.8GB). Downloaded automatically on first run to %USERPROFILE%\\.cache\\vosk."
   },
   "wake_word": {
@@ -74,19 +64,18 @@
     "engine": "vosk",
     "model": "",
     "variants": [
-      "ana",
-      "hey ana",
-      "anna",
-      "hey anna",
-      "hannah",
-      "on a",
-      "ana please"
+      "joe",
+      "hey joe",
+      "yo joe",
+      "ok joe",
+      "okay joe",
+      "joe please"
     ],
     "sensitivity": 0.6,
     "cooldown_s": 2.5,
-    "_variants_help": "Accepted wake-word matches for Ana. A leading hey/ok/yo is ignored, so 'ana' also matches 'hey ana'.",
-    "_sensitivity_help": "0.0 to 1.0. Higher wakes her more easily but risks false triggers; lower demands a clearer match.",
-    "_engine_help": "vosk is the only engine built in. The detector interface in ana/voice/wakeword.py is ready for porcupine."
+    "_variants_help": "Accepted wake-word matches for Joe. A leading hey/ok/yo is ignored, so 'joe' also matches 'hey joe'.",
+    "_sensitivity_help": "0.0 to 1.0. Higher wakes him more easily but risks false triggers; lower demands a clearer match.",
+    "_engine_help": "vosk is the only engine built in. The detector interface in joe/voice/wakeword.py is ready for porcupine."
   },
   "stt": {
     "provider": "groq",
@@ -95,11 +84,12 @@
     "temperature": 0,
     "silence_peak": 0.003,
     "daily_warn_at": 1800,
-    "log_transcripts": true,
+    "log_transcripts": false,
     "prompt_phrases": [
-      "Ana",
-      "Rafay",
-      "Open dashboard Ana",
+      "Joe",
+      "Hey Joe",
+      "Joe stop",
+      "Open dashboard Joe",
       "Organize my Downloads",
       "Valorant kholo",
       "Spotify chalao",
@@ -119,20 +109,24 @@
       "Storage health",
       "Check temperatures",
       "System specs",
+      "Persistence check",
+      "Process audit",
+      "Forensic timeline",
+      "Browser forensics",
+      "Execution artifacts",
+      "Extract IOCs",
       "Volume up",
       "Volume down",
       "Lock screen",
-      "Take screenshot",
-      "Kya haal hai",
-      "Theek hai"
+      "Take screenshot"
     ]
   },
   "tts": {
     "enabled": true,
     "provider": "edge",
     "model": "gemini-2.5-flash-preview-tts",
-    "voice_name": "Aoede",
-    "edge_voice": "en-US-AvaNeural",
+    "voice_name": "Charon",
+    "edge_voice": "en-GB-RyanNeural",
     "speed": 1.15,
     "timeout_s": 10
   },
@@ -145,18 +139,21 @@
   },
   "llm": {
     "enabled": true,
+    "provider": "gemini",
     "model": "gemini-flash-lite-latest",
+    "base_url": "",
     "fallback_models": [
       "gemini-3-flash-preview",
       "gemini-3.1-flash-lite-preview"
     ],
+    "fallback_providers": [],
     "timeout_s": 12,
     "cache_size": 128
   },
   "conversation": {
     "enabled": true,
     "history_turns": 20,
-    "memory_file": "logs/ana_memory.json",
+    "memory_file": "logs/joe_memory.json",
     "temperature": 0.65,
     "stay_listening_after_chat": true
   },
@@ -197,5 +194,5 @@
       "--launch-patchline=live"
     ]
   },
-  "log_file": "logs/ana.log"
+  "log_file": "logs/joe.log"
 }

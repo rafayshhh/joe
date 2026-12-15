@@ -1,5 +1,5 @@
 @echo off
-title Ana - Install Requirements
+title Joe - Install Requirements
 cd /d "%~dp0"
 
 if not exist ".venv\Scripts\python.exe" (
