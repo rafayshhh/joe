@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from joe.actions.organize_files import FileMove, MovePlan
 from joe.audio.sounds import ensure_default_chime
-from joe.core.config import Config, Timeouts, VoiceSettings
+from joe.core.config import Config, SttSettings, Timeouts, VoiceSettings
 from joe.core.state import State, StateMachine
 from joe.ui.bubble import SpeechBubble
 from joe.ui.dialogue import DialoguePanel
@@ -153,6 +153,47 @@ class VoiceAndAudioQtTests(unittest.TestCase):
 
         self.assertIn("first_cancelled=True", seen_calls)
         self.assertIn("second_cancelled=False", seen_calls)
+
+    def test_cancel_after_worker_completion_drops_queued_events(self) -> None:
+        app = _ensure_qapp()
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Config(root=Path(tmp), voice=VoiceSettings(enabled=True), stt=SttSettings(provider="groq"))
+            listener = VoiceListener(cfg)
+            listener._available = True
+            received = []
+            listener.speech_started.connect(lambda: received.append("speech"))
+            listener.speech_level.connect(received.append)
+            listener.transcribing.connect(lambda: received.append("transcribing"))
+            listener.recognized.connect(received.append)
+            listener.failed.connect(received.append)
+
+            def record(**callbacks):
+                callbacks["on_speech_started"]()
+                callbacks["on_level"](0.5)
+                return object()
+
+            listener._engine.recorder.record = record
+            listener._engine.prepare = mock.Mock(side_effect=AssertionError("unexpected model load"))
+            listener._groq.transcribe = mock.Mock(return_value=mock.Mock(text="open dashboard"))
+            try:
+                listener.preload()
+                listener.start_capture()
+                self.assertTrue(listener._pool.waitForDone(3000))
+                listener.cancel()
+                app.processEvents()
+                self.assertEqual(received, [])
+                listener._before_record = lambda: False
+                listener.start_capture()
+                self.assertTrue(listener._pool.waitForDone(3000))
+                listener._before_record = None
+                listener.start_capture()
+                self.assertTrue(listener._pool.waitForDone(3000))
+                app.processEvents()
+                self.assertEqual(received, ["speech", 0.5, "transcribing", "open dashboard"])
+                self.assertEqual(listener._groq.transcribe.call_count, 2)
+                listener._engine.prepare.assert_not_called()
+            finally:
+                listener.shutdown()
 
     def test_wake_listener_wait_until_paused_and_no_mic_guard(self) -> None:
         _ensure_qapp()

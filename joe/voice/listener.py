@@ -45,18 +45,18 @@ class VoiceListener(QObject):
     failed = pyqtSignal(str)
 
     # Emitted on the worker thread, forwarded by the slots below.
-    _worker_model_loading = pyqtSignal()
-    _worker_model_ready = pyqtSignal()
-    _worker_speech_started = pyqtSignal()
-    _worker_speech_level = pyqtSignal(float)
-    _worker_transcribing = pyqtSignal()
-    _worker_recognized = pyqtSignal(str)
-    _worker_failed = pyqtSignal(str)
+    _worker_model_loading = pyqtSignal(object)
+    _worker_model_ready = pyqtSignal(object)
+    _worker_speech_started = pyqtSignal(object)
+    _worker_speech_level = pyqtSignal(object, float)
+    _worker_transcribing = pyqtSignal(object)
+    _worker_recognized = pyqtSignal(object, str)
+    _worker_failed = pyqtSignal(object, str)
 
     def __init__(
         self,
         config: Config,
-        before_record: Callable[[], None] | None = None,
+        before_record: Callable[[], bool | None] | None = None,
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -86,33 +86,50 @@ class VoiceListener(QObject):
         self._worker_recognized.connect(self._forward_recognized)
         self._worker_failed.connect(self._forward_failed)
 
-    @pyqtSlot()
-    def _forward_model_loading(self) -> None:
-        self.model_loading.emit()
+    def _current(self, token: threading.Event | None) -> bool:
+        # A worker can finish just before cancellation. Recheck on delivery
+        # because Qt may already have queued the entire turn, including text.
+        with self._cancel_lock:
+            return (
+                not self._shutting_down
+                and token is self._active_cancel
+                and (token is None or not token.is_set())
+            )
 
-    @pyqtSlot()
-    def _forward_model_ready(self) -> None:
-        self.model_ready.emit()
+    @pyqtSlot(object)
+    def _forward_model_loading(self, token) -> None:
+        if self._current(token):
+            self.model_loading.emit()
 
-    @pyqtSlot()
-    def _forward_speech_started(self) -> None:
-        self.speech_started.emit()
+    @pyqtSlot(object)
+    def _forward_model_ready(self, token) -> None:
+        if self._current(token):
+            self.model_ready.emit()
 
-    @pyqtSlot(float)
-    def _forward_speech_level(self, level: float) -> None:
-        self.speech_level.emit(level)
+    @pyqtSlot(object)
+    def _forward_speech_started(self, token) -> None:
+        if self._current(token):
+            self.speech_started.emit()
 
-    @pyqtSlot()
-    def _forward_transcribing(self) -> None:
-        self.transcribing.emit()
+    @pyqtSlot(object, float)
+    def _forward_speech_level(self, token, level: float) -> None:
+        if self._current(token):
+            self.speech_level.emit(level)
 
-    @pyqtSlot(str)
-    def _forward_recognized(self, text: str) -> None:
-        self.recognized.emit(text)
+    @pyqtSlot(object)
+    def _forward_transcribing(self, token) -> None:
+        if self._current(token):
+            self.transcribing.emit()
 
-    @pyqtSlot(str)
-    def _forward_failed(self, message: str) -> None:
-        self.failed.emit(message)
+    @pyqtSlot(object, str)
+    def _forward_recognized(self, token, text: str) -> None:
+        if self._current(token):
+            self.recognized.emit(text)
+
+    @pyqtSlot(object, str)
+    def _forward_failed(self, token, message: str) -> None:
+        if self._current(token):
+            self.failed.emit(message)
 
     # State
 
@@ -154,6 +171,8 @@ class VoiceListener(QObject):
 
     def preload(self) -> None:
         """Load the model in the background so the first wake is not slow."""
+        if self._config.stt.provider == "groq":
+            return
         if not self.enabled or self._shutting_down or not self.microphone_available():
             return
         self._pool.start(_Job(self._do_preload))
@@ -163,48 +182,44 @@ class VoiceListener(QObject):
             return
         with self._busy:
             try:
-                self._emit_safe(self._worker_model_loading)
+                self._emit_safe(self._worker_model_loading, None)
                 self._engine.prepare()
-                self._emit_safe(self._worker_model_ready)
+                self._emit_safe(self._worker_model_ready, None)
             except Exception as exc:
                 log.exception("Could not load the voice model")
-                self._emit_safe(self._worker_failed, f"voice model failed: {exc}")
+                self._emit_safe(self._worker_failed, None, f"voice model failed: {exc}")
 
     def start_capture(self) -> None:
         """Record and transcribe one command."""
         if not self.enabled or self._shutting_down:
-            return
-        if not self.microphone_available():
-            self._emit_safe(self._worker_failed, NO_MIC_MESSAGE)
             return
         cancel_token = threading.Event()
         with self._cancel_lock:
             if self._active_cancel is not None:
                 self._active_cancel.set()
             self._active_cancel = cancel_token
+        if not self.microphone_available():
+            self._emit_safe(self._worker_failed, cancel_token, NO_MIC_MESSAGE)
+            return
         self._pool.start(_Job(lambda: self._do_capture(cancel_token)))
 
     def _do_capture(self, cancel_token: threading.Event) -> None:
         with self._busy:
             try:
-                if not self._engine.model_ready:
-                    self._emit_safe(self._worker_model_loading)
-                    self._engine.prepare()
-                    self._emit_safe(self._worker_model_ready)
-
                 if cancel_token.is_set() or self._shutting_down:
                     return
 
-                if self._before_record is not None:
-                    self._before_record()
+                if self._before_record is not None and self._before_record() is False:
+                    self._emit_safe(self._worker_failed, cancel_token, "Microphone still busy. Please try again.")
+                    return
                 if cancel_token.is_set() or self._shutting_down:
                     return
 
                 try:
                     audio = self._engine.recorder.record(
                         cancelled=cancel_token.is_set,
-                        on_speech_started=lambda: self._emit_safe(self._worker_speech_started),
-                        on_level=lambda lvl: self._emit_safe(self._worker_speech_level, lvl),
+                        on_speech_started=lambda: self._emit_safe(self._worker_speech_started, cancel_token),
+                        on_level=lambda lvl: self._emit_safe(self._worker_speech_level, cancel_token, lvl),
                     )
                 except TypeError:
                     audio = self._engine.recorder.record(cancelled=cancel_token.is_set)
@@ -212,30 +227,30 @@ class VoiceListener(QObject):
                     log.info("Discarding speech result, capture was cancelled")
                     return
                 if audio is None:
-                    self._emit_safe(self._worker_failed, NOT_HEARD_MESSAGE)
+                    self._emit_safe(self._worker_failed, cancel_token, NOT_HEARD_MESSAGE)
                     return
 
-                self._emit_safe(self._worker_transcribing)
-                text = self._transcribe(audio)
+                self._emit_safe(self._worker_transcribing, cancel_token)
+                text = self._transcribe(audio, cancel_token)
                 if cancel_token.is_set() or self._shutting_down:
                     log.info("Discarding speech result, capture was cancelled")
                     return
                 if not text:
-                    self._emit_safe(self._worker_failed, NOT_HEARD_MESSAGE)
+                    self._emit_safe(self._worker_failed, cancel_token, NOT_HEARD_MESSAGE)
                     return
-                self._emit_safe(self._worker_recognized, text)
+                self._emit_safe(self._worker_recognized, cancel_token, text)
             except NoMicrophoneError:
                 import time
 
                 with self._avail_lock:
                     self._available = False
                     self._available_checked_at = time.monotonic()
-                self._emit_safe(self._worker_failed, NO_MIC_MESSAGE)
+                self._emit_safe(self._worker_failed, cancel_token, NO_MIC_MESSAGE)
             except Exception as exc:
                 log.exception("Voice capture failed")
-                self._emit_safe(self._worker_failed, f"voice error: {exc}")
+                self._emit_safe(self._worker_failed, cancel_token, f"voice error: {exc}")
 
-    def _transcribe(self, audio) -> str:
+    def _transcribe(self, audio, cancel_token: threading.Event) -> str:
         """Groq first when selected. Empty string means there was no command."""
         show = self._config.stt.log_transcripts
         if self._config.stt.provider == "groq":
@@ -246,6 +261,14 @@ class VoiceListener(QObject):
         elif self._config.stt.provider != "local":
             log.warning("Unknown stt.provider %r, using local speech", self._config.stt.provider)
 
+        if cancel_token.is_set():
+            return ""
+        if not self._engine.model_ready:
+            self._emit_safe(self._worker_model_loading, cancel_token)
+            self._engine.prepare()
+            self._emit_safe(self._worker_model_ready, cancel_token)
+        if cancel_token.is_set():
+            return ""
         text = self._engine.transcriber.transcribe(audio, log_text=show)
         if is_hint_echo(text, self._config.stt.prompt_phrases):
             log.info("Local transcript looked like the hint prompt, ignoring it")
