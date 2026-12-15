@@ -80,6 +80,27 @@ class PixelTests(unittest.TestCase):
         motion.mode = Mode.SKEPTICAL
         self.assertEqual(motion.step(1.5, target(0), True).tilt, 0)
 
+    def test_output_grid_motion(self):
+        face = PixelSurface(Portrait.load(PACK))
+        rest = face.render(Pose(), 3)
+        self.assertEqual(rest.width(), 360)
+        self.assertEqual(rest.pixelColor(0, 0).alpha(), 0)
+        for pose in (Pose(yaw=0.009), Pose(tilt=0.36), Pose(gaze=0.9), Pose(jaw=0.07)):
+            moved = face.render(pose, 3)
+            self.assertNotEqual(moved, rest)
+            self.assertEqual(rest.copy(0, 270, 360, 90), moved.copy(0, 270, 360, 90))
+        self.assertEqual(face.render(Pose(), 2).width(), 240)
+        self.assertEqual(face.render(Pose(), 100).width(), 480)
+        self.assertEqual(face.render(Pose(), 3), rest)
+
+    def test_no_automatic_nod_on_listening_entry(self):
+        motion = Motion(22)
+        motion.mode = Mode.LISTENING
+        motion.step(0.1, target(0))
+        self.assertLess(motion.gesture, 0)
+        motion.step(motion.next_nod + 0.01, target(0))
+        self.assertGreater(motion.gesture, 1)
+
     def test_layers(self):
         face = PixelSurface(Portrait.load(PACK))
         rest = face.render(Pose())

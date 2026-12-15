@@ -78,6 +78,8 @@ class Motion:
         self.entered = 0
         self.gesture = -1
         self.next_nod = 0
+        self.nod_depth = 1.0
+        self.nod_width = 0.15
         self.blink_depth = 1
         self.peek_until = 0
         self.expression_end = 0
@@ -93,9 +95,12 @@ class Motion:
         if self.mode != self.last_mode:
             self.entered = t
             self.last_mode = self.mode
-            if self.mode in (Mode.WAKING, Mode.LISTENING):
+            if self.mode == Mode.WAKING:
                 self.gesture = t
-                self.next_nod = t + self.rng.uniform(3.7, 8.8)
+                self.nod_depth, self.nod_width = 0.65, 0.12
+            if self.mode in (Mode.LISTENING, Mode.SPEAKING):
+                # Delay the first acknowledgement. No nod on every state change.
+                self.next_nod = t + self.rng.uniform(1.1, 3.6)
         if t >= self.next_shift:
             self.next_shift = t + self.rng.uniform(1.4, 4.8)
             self.aim = self.rng.uniform(-5, 5)
@@ -113,6 +118,8 @@ class Motion:
             p.blink = 1
         if self.mode in (Mode.LISTENING, Mode.SPEAKING) and t >= self.next_nod:
             self.gesture = t
+            self.nod_depth = self.rng.uniform(0.52, 1.03)
+            self.nod_width = self.rng.uniform(0.11, 0.2)
             self.next_nod = t + self.rng.uniform(3.7, 8.8)
         brow, smile, attention = EXPRESSIONS.get(self.mode, (0, 0, 0.15))
         attitude = self.mode
@@ -152,7 +159,9 @@ class Motion:
         p.asymmetry += (asymmetry - p.asymmetry) * k
         p.brow += (brow - p.brow) * k
         p.smile += (smile - p.smile) * k
-        nod = math.exp(-(((t - self.gesture - 0.19) / 0.125) ** 2))
+        nod = self.nod_depth * math.exp(
+            -(((t - self.gesture - 1.55 * self.nod_width) / self.nod_width) ** 2)
+        )
         p.yaw += (self.turn * (1 - 0.7 * attention) + cursor * 0.017 - p.yaw) * k
         p.pitch += (0.019 * attention - 0.045 * nod * self.gestures - p.pitch) * k
         p.tilt += (tilt * self.gestures - p.tilt) * k

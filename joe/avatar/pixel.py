@@ -27,37 +27,40 @@ class PixelSurface:
         self.scale = (r["eyes"][1][0] - r["eyes"][0][0]) / 20
         self.last_key = self.frame = None
 
-    def render(self, p: Pose):
+    def render(self, p: Pose, density: int = 1):
         r, n, s = self.rig, self.size, self.scale
+        # Move rigid layers on the output grid while preserving original texels.
+        d = max(1, min(4, int(density)))
         mx, my = r["mouth"]
         # Quantize once, including the cache key. Never resample previous frames.
-        dx = round(s * p.yaw * 46)
-        dy = round(s * (-p.pitch * 43 - p.breath * 0.19))
-        shoulder = -round(s * p.breath * 0.32)
-        drop = round(p.jaw * r["jaw_travel"])
+        dx = round(d * s * p.yaw * 46)
+        dy = round(d * s * (-p.pitch * 43 - p.breath * 0.19))
+        shoulder = -round(d * s * p.breath * 0.32)
+        drop = round(d * p.jaw * r["jaw_travel"])
         height = max(round(p.contact), round(p.jaw * r["jaw_travel"] * 1.65))
         width = max(
             2, round(r["lip_width"] * (1 - 0.48 * p.round + 0.21 * p.spread) / 2)
         )
         smile = round(p.smile * 2 * s)
         teeth = round(max(p.contact, min(1, p.jaw * 2 + p.spread)) * (1 - p.round) * s)
-        eyes = tuple(self._eye_pose(p, i) for i in range(2))
-        tilt = round(max(-2, min(2, p.tilt)))
-        key = dx, dy, tilt, shoulder, drop, height, width, smile, teeth, eyes
+        eyes = tuple(self._eye_pose(p, i, d) for i in range(2))
+        tilt = round(d * max(-2, min(2, p.tilt))) / d
+        key = d, dx, dy, tilt, shoulder, drop, height, width, smile, teeth, eyes
         if key == self.last_key:
             return QImage(self.frame)
-        frame = QImage(n, n, QImage.Format.Format_ARGB32_Premultiplied)
+        frame = QImage(n * d, n * d, QImage.Format.Format_ARGB32_Premultiplied)
         frame.fill(0)
         q = QPainter(frame)
         try:
-            q.drawImage(0, shoulder, self.body)
+            q.drawImage(QRect(0, shoulder, n * d, n * d), self.body)
             if shoulder < 0:
                 q.drawImage(
-                    QRect(0, n + shoulder, n, -shoulder),
+                    QRect(0, n * d + shoulder, n * d, -shoulder),
                     self.body,
                     QRect(0, n - 1, n, 1),
                 )
             q.translate(dx, dy)
+            q.scale(d, d)
             if tilt:
                 # Fixed whole-degree steps avoid shimmer between gestures.
                 cx, cy = r["nose"]
@@ -65,22 +68,30 @@ class PixelSurface:
                 q.rotate(tilt)
                 q.translate(-cx, -cy)
             seam = my + 1
-            q.drawImage(0, 0, self.head, 0, 0, n, seam)
+            # A fractional jaw offset is an integer number of output pixels.
+            q.save()
+            q.scale(1 / d, 1 / d)
+            q.drawImage(QRect(0, 0, n * d, seam * d), self.head, QRect(0, 0, n, seam))
             if drop:
                 q.drawImage(
-                    QRect(0, seam, n, drop), self.head, QRect(0, seam - 1, n, 1)
+                    QRect(0, seam * d, n * d, drop), self.head, QRect(0, seam - 1, n, 1)
                 )
-            q.drawImage(0, seam + drop, self.head, 0, seam, n, n - seam)
+            q.drawImage(
+                QRect(0, seam * d + drop, n * d, (n - seam) * d),
+                self.head,
+                QRect(0, seam, n, n - seam),
+            )
+            q.restore()
             for i, eye in enumerate(eyes):
-                self._eye(q, i, *eye)
+                self._eye(q, i, d, *eye)
             self._lips(q, mx, my, width, height, smile, teeth)
         finally:
             q.end()
         self.last_key, self.frame = key, frame
         return QImage(frame)
 
-    def _eye_pose(self, p, i):
-        s = self.scale
+    def _eye_pose(self, p, i, d):
+        s = self.scale * d
         blink = min(1, p.blink * (1.08 if i else 1))
         openness = round(max(0, 3.1 + p.brow * 1.2) * (1 - blink) * s)
         return (
@@ -90,12 +101,13 @@ class PixelSurface:
             round(p.gaze_y * s),
         )
 
-    def _eye(self, q, i, lift, opening, gaze, vertical):
+    def _eye(self, q, i, d, lift, opening, gaze, vertical):
         x, y = self.rig["eyes"][i]
-        w = self.rig["eye_width"]
-        s = max(1, round(self.scale))
+        w = self.rig["eye_width"] * d
+        s = max(1, round(self.scale)) * d
         q.save()
         q.translate(x, y)
+        q.scale(1 / d, 1 / d)
         if i:
             q.scale(-1, 1)
             gaze = -gaze

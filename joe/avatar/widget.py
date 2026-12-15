@@ -112,6 +112,8 @@ class PortraitWidget(QWidget):
     def set_state(self, state):
         previous = self.motion.mode
         self.motion.mode = STATES.get(state.name, Mode.IDLE)
+        if self.motion.mode != Mode.DORMANT and self.timer.isActive():
+            self.timer.setInterval(self.interval)
         if self.motion.mode == Mode.LISTENING and previous == Mode.SPEAKING:
             self.motion.mode = Mode.INTERRUPTED
             self.mouth = REST
@@ -164,7 +166,11 @@ class PortraitWidget(QWidget):
         if self.surface is None:
             self.set_display_size(self.width())
         pose = self.motion.step(start - self.began, self.mouth, self.reduced)
-        frame = self.surface.render(pose)
+        if isinstance(self.surface, PixelSurface):
+            density = round(self.width() * self.devicePixelRatioF() / self.surface.size)
+            frame = self.surface.render(pose, density)
+        else:
+            frame = self.surface.render(pose)
         painter = QPainter(self)
         painter.setRenderHint(
             QPainter.RenderHint.SmoothPixmapTransform,
