@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -39,6 +40,37 @@ def apply_gain(audio: np.ndarray, noise_floor: float, settings: AudioSettings) -
     boosted = np.clip(audio.astype(np.float32) * gain, -32768, 32767).astype(np.int16)
     peak_after, rms_after = peak_and_rms(boosted)
     return boosted, GainStats(peak_before, rms_before, peak_after, rms_after, gain, noise_floor)
+
+
+class ActivityGate:
+    """Detect changes above local room energy before applying capture gain."""
+
+    warmup_frames = 5
+
+    def __init__(self, settings: AudioSettings) -> None:
+        self.minimum = settings.vad_threshold() / max(1.0, settings.max_gain)
+        self.ratio = max(1.25, settings.gate_ratio)
+        self.threshold = self.minimum
+        self.noise_floor = 0.0
+        self._levels: deque[float] = deque(maxlen=24)
+        self._recent: deque[float] = deque(maxlen=3)
+
+    def update(self, rms: float, started: bool) -> bool:
+        # Use the quieter fifth of recent frames. Once speech starts, do not
+        # let sustained vowels raise the noise floor and cut the speaker off.
+        if not started or rms <= self.noise_floor * self.ratio:
+            self._levels.append(rms)
+            ordered = sorted(self._levels)
+            self.noise_floor = ordered[(len(ordered) - 1) // 5]
+        ratio = 1 + 0.65 * (self.ratio - 1) if started else self.ratio
+        self.threshold = max(self.minimum, self.noise_floor * ratio)
+        self._recent.append(rms)
+        if started:
+            return rms > self.threshold
+        # Reject isolated impacts. Audio from the warmup stays in pre-roll.
+        return len(self._levels) >= self.warmup_frames and sum(
+            level > self.threshold for level in self._recent
+        ) >= 2
 
 
 class StreamingGain:

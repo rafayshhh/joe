@@ -22,7 +22,7 @@ from enum import Enum, auto
 import numpy as np
 
 from joe.core.config import AudioSettings, VoiceSettings
-from joe.voice.gain import StreamingGain, apply_gain, peak_and_rms
+from joe.voice.gain import ActivityGate, apply_gain, peak_and_rms
 
 log = logging.getLogger(__name__)
 
@@ -203,9 +203,10 @@ class VadSegmenter:
         return float(np.sqrt(np.mean(np.square(samples))))
 
     def feed(self, frame: np.ndarray) -> Decision:
-        self._frames_seen += 1
-        loud = self.rms(frame) >= self._threshold
+        return self.feed_activity(self.rms(frame) >= self._threshold)
 
+    def feed_activity(self, loud: bool) -> Decision:
+        self._frames_seen += 1
         if not self.started:
             if loud:
                 self.started = True
@@ -253,9 +254,9 @@ class Recorder:
             threshold=active_threshold,
             silence_ms=round(self._audio.silence_end_seconds * 1000),
         )
-        stream_gain = StreamingGain(self._audio)
+        gate = ActivityGate(self._audio)
         chunks: list[np.ndarray] = []
-        preroll_frames = max(1, round(self._audio.pre_roll_seconds * 1000 / FRAME_MS))
+        preroll_frames = max(gate.warmup_frames, round(self._audio.pre_roll_seconds * 1000 / FRAME_MS))
         preroll: deque[np.ndarray] = deque(maxlen=preroll_frames)
         started = False
         active_speech_frames = 0
@@ -292,16 +293,16 @@ class Recorder:
                 if overflowed:
                     log.debug("Input overflow while recording")
                 frame = resample_int16(frame.reshape(-1), capture_rate, rate)
-                gained_frame, _ = stream_gain.apply(frame)
-                rms_val = VadSegmenter.rms(gained_frame)
+                rms_val = VadSegmenter.rms(frame)
                 levels.append(rms_val)
-                if rms_val >= active_threshold:
+                active = gate.update(rms_val, started)
+                if active:
                     active_speech_frames += 1
                 level_frames += 1
-                if on_level is not None and level_frames % 3 == 0 and (started or rms_val >= active_threshold):
-                    on_level(min(1.0, rms_val / max(active_threshold * 6.0, 0.02)))
+                if on_level is not None and level_frames % 3 == 0 and started:
+                    on_level(min(1.0, rms_val / max(gate.threshold * 6.0, 0.02)) if active else 0.0)
 
-                decision = segmenter.feed(gained_frame)
+                decision = segmenter.feed_activity(active)
                 if decision is Decision.TIMED_OUT:
                     self._log_level(levels, name, index, rate, active_threshold)
                     log.info("No speech detected")
@@ -340,8 +341,9 @@ class Recorder:
         if raw_peak < 1e-4:
             log.info("Discarding near-silent capture (raw_peak=%.6f)", raw_peak)
             return None
-        noise = peak_and_rms(np.concatenate(preroll))[1] if preroll else 0.0
-        gained, stats = apply_gain(raw, noise, self._audio)
+        # The pre-roll also contains the first syllable. Including it in the
+        # room estimate would suppress gain on quiet, short replies.
+        gained, stats = apply_gain(raw, gate.noise_floor, self._audio)
         log.info(
             "clip level before gain peak=%.4f rms=%.4f after gain peak=%.4f rms=%.4f gain=%.2f noise=%.4f",
             stats.peak_before,
@@ -379,7 +381,7 @@ class Recorder:
             mean,
             active_threshold,
         )
-        if peak < active_threshold:
+        if peak * max(1, self._audio.max_gain) < active_threshold:
             log.warning(
                 "Microphone level %.4f never reached the speech threshold %.4f",
                 peak,
