@@ -23,3 +23,13 @@ learned_situations.json
 organize_history.json
 groq_stt_usage.json
 docs/
+Documentation/
+AGENTS.md
+.cursorrules
+*.sqlite3
+*.sqlite*-wal
+*.sqlite*-shm
+*.db-journal
+joe_memory.json
+action_timeline.json
+assets/hologram/noir/
