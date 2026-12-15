@@ -32,7 +32,9 @@ Generate an offline review clip with `.\.venv\Scripts\python.exe tools\portrait_
 
 Conversation providers include Gemini, OpenAI, Anthropic, Groq, NVIDIA, OpenRouter and local Ollama. Configure the model for your selected provider. Availability and pricing vary. Cross-provider text retries require an explicit fallback list. Image input currently requires Gemini.
 
-File inspection supports hashes, signatures, entropy, timestamps and local reports. Recompute hashes for files larger than 16 MiB if inspected with earlier builds. Forensic reports can contain private data. File conversion, organization and metadata removal can change files. Use copies for testing.
+File inspection supports hashes, signatures, entropy, timestamps and local reports. Recompute hashes for files larger than 16 MiB if inspected with earlier builds. Forensic reports can contain private data. File conversion and organization can change files. Use copies for testing.
+
+Metadata removal writes a new numbered `_clean` copy alongside the original. Joe checks supported tags and image dimensions, PDF page counts or audio duration before saving. Photos are re-encoded with orientation applied. Multi-frame images and encrypted PDFs are rejected. PDF checks cover document info and catalog XMP. Rewriting breaks digital signatures. Embedded objects, visible content, annotations, artwork and format-specific fields may still identify you. Review the copy before sharing.
 
 ## Verification
 
