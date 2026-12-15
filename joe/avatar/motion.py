@@ -7,6 +7,9 @@ from enum import StrEnum
 
 
 class Mode(StrEnum):
+    SLEEPING = "sleeping"
+    ATTENTIVE = "attentive"
+    SURPRISED = "surprised"
     DORMANT = "dormant"
     WAKING = "waking"
     IDLE = "idle"
@@ -25,6 +28,9 @@ class Mode(StrEnum):
 
 # Brow lift, smile, attention.
 EXPRESSIONS = {
+    Mode.ATTENTIVE: (0.35, 0, 0.9),
+    Mode.SURPRISED: (0.9, 0, 1),
+    Mode.SLEEPING: (-0.2, 0, -0.2),
     Mode.AMUSED: (0.2, 0.8, 0.5),
     Mode.CURIOUS: (0.75, 0.1, 0.7),
     Mode.SKEPTICAL: (-0.45, 0.18, 0.6),
@@ -53,6 +59,7 @@ class Pose:
     round: float = 0
     spread: float = 0
     contact: float = 0
+    asymmetry: float = 0
 
 
 class Motion:
@@ -66,6 +73,15 @@ class Motion:
         self.aim = self.turn = 0
         self.cursor = 0
         self.gesture = -1
+        self.next_nod = 0
+        self.blink_depth = 1
+        self.peek_until = 0
+        self.expression_end = 0
+        self.gestures = self.breathing = 1.0
+
+    def react(self, expression, now):
+        self.expression = expression
+        self.expression_end = now + 2.8
 
     def step(self, t, mouth, reduced=False):
         dt = max(0, min(t - self.previous, 0.1))
@@ -73,26 +89,50 @@ class Motion:
         if t >= self.next_shift:
             self.next_shift = t + self.rng.uniform(1.4, 4.8)
             self.aim = self.rng.uniform(-5, 5)
+            self.peek_until = t + self.rng.uniform(0.45, 1.35)
             self.turn = self.rng.uniform(-0.033, 0.033)
         if t >= self.next_blink:
             self.blink_at = t if self.next_blink else -1
+            self.blink_depth = 0.6 if self.rng.random() < 0.22 else 1
             self.next_blink = t + self.rng.uniform(2.3, 6.1)
         p = self.pose
         age = t - self.blink_at
         p.blink = 0 if reduced else max(0, min(1, age / 0.075, (0.215 - age) / 0.12))
+        p.blink *= self.blink_depth
+        if self.mode == Mode.SLEEPING:
+            p.blink = 1
+        if self.mode in (Mode.LISTENING, Mode.SPEAKING) and t >= self.next_nod:
+            self.gesture = t
+            self.next_nod = t + self.rng.uniform(3.7, 8.8)
         brow, smile, attention = EXPRESSIONS.get(self.mode, (0, 0, 0.15))
-        if self.expression and self.mode in (Mode.SPEAKING, Mode.RETURNING):
-            brow, smile, _ = EXPRESSIONS[self.expression]
+        attitude = self.mode
+        if (
+            self.expression
+            and t < self.expression_end
+            and self.mode in (Mode.SPEAKING, Mode.RETURNING)
+        ):
+            attitude = self.expression
+            brow, smile, _ = EXPRESSIONS[attitude]
+        asymmetry = {
+            Mode.SKEPTICAL: 1,
+            Mode.CURIOUS: 0.52,
+            Mode.CONFUSED: -0.7,
+            Mode.CONCERNED: -0.3,
+        }.get(attitude, 0)
+        if self.mode == Mode.THINKING:
+            self.aim = 4 if self.aim >= 0 else -4
+        cursor = self.cursor if t < self.peek_until and attention < 0.8 else 0
         k = 1 - math.exp(-dt * 5)
+        p.asymmetry += (asymmetry - p.asymmetry) * k
         p.brow += (brow - p.brow) * k
         p.smile += (smile - p.smile) * k
         nod = math.exp(-(((t - self.gesture - 0.19) / 0.125) ** 2))
-        p.yaw += (self.turn * (1 - 0.7 * attention) + self.cursor * 0.017 - p.yaw) * k
-        p.pitch += (0.019 * attention - 0.045 * nod - p.pitch) * k
-        p.gaze += (self.aim * (1 - 0.85 * attention) + self.cursor * 5 - p.gaze) * (
+        p.yaw += (self.turn * (1 - 0.7 * attention) + cursor * 0.017 - p.yaw) * k
+        p.pitch += (0.019 * attention - 0.045 * nod * self.gestures - p.pitch) * k
+        p.gaze += (self.aim * (1 - 0.85 * attention) + cursor * 5 - p.gaze) * (
             1 - math.exp(-dt * 16)
         )
-        p.breath = 3.2 * math.sin(1.37 * t + 0.22 * math.sin(0.56 * t))
+        p.breath = self.breathing * 3.2 * math.sin(1.37 * t + 0.22 * math.sin(0.56 * t))
         if reduced:
             p.yaw = p.pitch = p.gaze = p.breath = 0
         p.jaw, p.round, p.spread, p.contact = mouth

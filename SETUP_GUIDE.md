@@ -21,6 +21,6 @@ For optional browser automation, run `.\.venv\Scripts\python.exe -m playwright i
 
 Transcript logging defaults to off. Local history, memory, forensic reports and other diagnostics can still contain sensitive data. Keep logs private. Review operations involving the screen, files or browser before allowing them. Missing credentials alone do not guarantee offline use.
 
-If speech is unavailable, check Windows microphone access and the selected input and output devices. Test with F9. If the portrait fails validation, restore the matching assets/portrait files. Use the [face lab](FACE_LAB.md) to isolate speech timing problems.
+If speech is unavailable, check Windows microphone access and the selected input and output devices. Test with F9. If Joe falls back to another renderer, restore the matching rig.json and PNG in assets/pixel or assets/portrait. JOE_RENDERER accepts pixel, portrait or legacy and overrides the saved avatar. Use the [face lab](FACE_LAB.md) to isolate speech timing problems.
 
 For existing installations, back up .env, config.json and logs before updating. Keep the old database under logs/ana_history.db for the existing history migration. Verify the new archive before removing any backups. See [usage and limitations](README.md).

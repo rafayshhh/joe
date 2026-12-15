@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import QWidget
 
 from .assets import Portrait
 from .motion import Mode, Motion
+from .pixel import PixelSurface
 from .speech import REST
 from .surface import Surface
 
@@ -26,10 +27,12 @@ STATES = {
 EMOTIONS = {
     "playful": Mode.AMUSED,
     "playful_tease": Mode.AMUSED,
-    "attentive": Mode.CURIOUS,
+    "attentive": Mode.ATTENTIVE,
     "empathetic": Mode.CONCERNED,
     "guarded_deflection": Mode.SKEPTICAL,
-    "warm": Mode.AMUSED,
+    "surprised": Mode.SURPRISED,
+    "curious": Mode.CURIOUS,
+    "reflective": Mode.THINKING,
     "confused": Mode.CONFUSED,
 }
 
@@ -37,14 +40,16 @@ EMOTIONS = {
 def create_renderer(config, parent):
     from joe.ui.hologram import HologramRenderer
 
-    if os.environ.get("JOE_RENDERER") != "legacy":
-        try:
-            portrait = Portrait.load(config.root / "assets/portrait")
-            return PortraitWidget(config, portrait, parent)
-        except (OSError, ValueError) as exc:
-            log.warning(
-                "Portrait unavailable (%s). Using legacy renderer.", type(exc).__name__
-            )
+    requested = os.environ.get("JOE_RENDERER", config.hologram.avatar)
+    if requested != "legacy":
+        for name in (
+            ("portrait", "pixel") if requested == "portrait" else ("pixel", "portrait")
+        ):
+            try:
+                portrait = Portrait.load(config.root / "assets" / name)
+                return PortraitWidget(config, portrait, parent)
+            except (OSError, ValueError) as exc:
+                log.warning("Avatar %s unavailable (%s)", name, type(exc).__name__)
     return HologramRenderer(config, parent)
 
 
@@ -63,10 +68,33 @@ class PortraitWidget(QWidget):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.update)
         self.dragging = self.hovered = False
-        self.interval = max(33, round(1000 / max(1, self.settings.fps)))
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.cost = 0
+        self.frames = 0
+        self.configure(self.settings)
+
+    def configure(self, settings):
+        self.settings = settings
+        self.motion.breathing = settings.breathing
+        self.motion.gestures = settings.gestures
+        if not settings.cursor_tracking:
+            self.motion.cursor = 0
+        limit = {"high": 60, "low": 18}.get(settings.quality, 30)
+        self.interval = round(1000 / max(1, min(limit, settings.fps)))
+        self.timer.setInterval(self.interval)
+        self.update()
+
+    def select(self, portrait):
+        self.portrait = portrait
+        self.surface = None
+        self.set_display_size(self.width())
+        self.update()
 
     def set_display_size(self, size):
+        if self.portrait.anchors["projection"] == "pixel-layers":
+            if self.surface is None:
+                self.surface = PixelSurface(self.portrait)
+            return
         limit = 180 if self.settings.quality == "low" else 240
         size = min(limit, max(160, size))
         if not self.surface or self.surface.size != size:
@@ -95,11 +123,12 @@ class PortraitWidget(QWidget):
             self.motion.mode = Mode.LISTENING
 
     def set_emotion(self, emotion):
-        self.motion.expression = EMOTIONS.get(emotion)
+        self.motion.react(EMOTIONS.get(emotion), time.monotonic() - self.began)
 
     def set_speaking(self, speaking):
         if not speaking:
             self.mouth = REST
+            self.update()
 
     def set_articulation(self, controls):
         if self.settings.lip_sync:
@@ -126,7 +155,7 @@ class PortraitWidget(QWidget):
         self.trigger_joe_gesture()
 
     def trigger_error_glitch(self):
-        self.motion.expression = Mode.CONCERNED
+        self.motion.react(Mode.CONCERNED, time.monotonic() - self.began)
 
     def paintEvent(self, event):
         start = time.monotonic()
@@ -135,15 +164,24 @@ class PortraitWidget(QWidget):
         pose = self.motion.step(start - self.began, self.mouth, self.reduced)
         frame = self.surface.render(pose)
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setRenderHint(
+            QPainter.RenderHint.SmoothPixmapTransform,
+            not isinstance(self.surface, PixelSurface),
+        )
         dormant = self.motion.mode == Mode.DORMANT and not self.hovered
         painter.setOpacity(
             self.settings.idle_opacity if dormant else self.settings.active_opacity
         )
         painter.drawImage(self.rect(), frame)
         painter.end()
+        self.frames += 1
         self.cost = 0.9 * self.cost + 0.1 * (time.monotonic() - start) * 1000
-        floor = 140 if dormant and self.mouth == REST else self.interval
+        floor = self.interval
+        if self.mouth == REST:
+            if dormant:
+                floor = 180
+            elif self.motion.mode in (Mode.IDLE, Mode.RETURNING):
+                floor = max(65, self.interval)
         desired = max(floor, min(160, round(self.cost * 2)))
         if abs(self.timer.interval() - desired) > 5:
             self.timer.setInterval(desired)

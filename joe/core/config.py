@@ -228,6 +228,9 @@ class UiSettings:
 
 @dataclass(frozen=True)
 class HologramSettings:
+    avatar: str = "pixel"
+    gestures: float = 1.0
+    breathing: float = 1.0
     fps: int = 45
     scanlines: bool = False
     glitch_effects: bool = True
@@ -551,6 +554,9 @@ def load_config(root: Path = PROJECT_ROOT) -> Config:
     raw_quality = str(holo_data.get("quality", "auto")).strip().lower()
     quality = raw_quality if raw_quality in {"auto", "high", "low"} else "auto"
     hologram = HologramSettings(
+        avatar="portrait" if holo_data.get("avatar") == "portrait" else "pixel",
+        gestures=max(0., min(1.5, _float(holo_data, "gestures", 1.))),
+        breathing=max(0., min(1.5, _float(holo_data, "breathing", 1.))),
         fps=max(15, min(60, _int(holo_data, "fps", 45))),
         scanlines=bool(holo_data.get("scanlines", False)),
         glitch_effects=bool(holo_data.get("glitch_effects", True)),

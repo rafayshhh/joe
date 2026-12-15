@@ -1,8 +1,8 @@
 # Joe · Windows desktop companion
 
-Joe brings a voice interface, local history and desktop actions into a draggable Qt window. The current Windows development build includes an original portrait renderer, optional speech services and a separate timing lab. Start with the [installation guide](SETUP_GUIDE.md).
+Joe brings a voice interface, local history and desktop actions into a draggable Qt window. The current Windows development build includes an animated pixel character, optional speech services and a separate timing lab. Start with the [installation guide](SETUP_GUIDE.md).
 
-![Neutral character texture](assets/portrait/neutral.png)
+[Pixel character and rig](assets/pixel/README.md) · [Alternative portrait](assets/portrait/README.md)
 
 ## Using Joe
 
@@ -13,6 +13,8 @@ Joe brings a voice interface, local history and desktop actions into a draggable
 - Browser automation opens a separate Chromium window and reuses its tab. Avoid unsaved work in that tab. Quit Joe to close the automation session.
 
 ## Face and voice
+
+Joe uses an original transparent pixel character by default. The head, shoulders, eyes, brows, jaw and lips respond to attention and playback. Use 240 or 360 px for integer scaling at 100% display scale. Movement is stepped at this resolution, with small head shifts and a frontal gaze. Set `hologram.avatar` to `portrait` in config.json for the alternate renderer.
 
 The [original texture and calibration](assets/portrait/README.md) drive a shallow facial surface with gaze, breathing, blinking and speech controls. This frontal prototype has limited head rotation and approximate eyelid and lip motion. The mouth interior is procedural. Set the JOE_RENDERER environment variable to legacy for the fallback renderer. Old portrait packs are optional and excluded from this distribution.
 

@@ -77,7 +77,7 @@ class PixelSurface:
         blink = min(1, p.blink * (1.08 if i else 1))
         openness = round(max(0, 3.1 + p.brow * 1.2) * (1 - blink) * s)
         return (
-            round(p.brow * (3 if i else 2) * s),
+            round((p.brow * (3 if i else 2) + (2 if i else -2) * p.asymmetry) * s),
             openness,
             round(max(-1.45, min(1.45, p.gaze * 0.31)) * s),
         )
