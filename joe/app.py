@@ -291,9 +291,14 @@ def run(autostart: bool = False) -> int:
         wake_word = services.get("wake_word")
         if sounds is None or wake_word is None:
             return
-        if dashboard.studio.current or sounds.is_playing or wake_word.muted or machine.state is not State.SLEEPING:
+        if dashboard.studio.current or sounds.is_playing or wake_word.muted:
             return
-        wake_word.resume()
+        if machine.state is State.SPEAKING and config.voice.barge_in_enabled:
+            wake_word.set_barge_in(True)
+            wake_word.resume()
+        elif machine.state is State.SLEEPING:
+            wake_word.set_barge_in(False)
+            wake_word.resume()
 
     def on_playing(playing: bool) -> None:
         wake_word = services.get("wake_word")
@@ -319,8 +324,7 @@ def run(autostart: bool = False) -> int:
             window.say("microphone muted")
         else:
             window.say("microphone on")
-            if machine.state is State.SLEEPING and not sounds.is_playing:
-                wake_word.resume()
+            resume_wake_word()
 
     def on_recognized(text: str) -> None:
         if config.stt.log_transcripts:

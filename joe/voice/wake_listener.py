@@ -34,6 +34,7 @@ POLL_S = 0.05  # how often the paused loop re-checks
 class WakeWordListener(QObject):
     """Emits `detected` whenever the wake word is heard while running."""
 
+    _detection = pyqtSignal(int, bool)
     detected = pyqtSignal()
     barge_in_detected = pyqtSignal()
     failed = pyqtSignal(str)
@@ -61,7 +62,9 @@ class WakeWordListener(QObject):
         self._no_mic_until: float = 0.0  # monotonic time after which we retry mic detection
         self._capture_rate = self._detector.sample_rate
         self._capture_samples = self._detector.frame_samples
-        self._last_fired = 0.0
+        self._last_fired = {False: float("-inf"), True: float("-inf")}
+        self._epoch = 0
+        self._detection.connect(self._deliver, Qt.ConnectionType.QueuedConnection)
         self._state_lock = threading.Lock()
         self._errors: list[str] = []
         self._errors_lock = threading.Lock()
@@ -103,7 +106,9 @@ class WakeWordListener(QObject):
 
     def pause(self) -> None:
         """Stop reading the microphone, freeing it for command recording."""
-        self._active.clear()
+        with self._state_lock:
+            self._active.clear()
+            self._epoch += 1
 
     def wait_until_paused(self, timeout_s: float = 0.5) -> bool:
         """Wait until the wake-word input stream is closed (call off the UI thread)."""
@@ -118,13 +123,15 @@ class WakeWordListener(QObject):
     def set_barge_in(self, active: bool) -> None:
         """When True, detections emit `barge_in_detected` instead of `detected`."""
         with self._state_lock:
-            self._barge_in = active
-        if hasattr(self._detector, "set_barge_in"):
-            self._detector.set_barge_in(active)
+            if self._barge_in != active:
+                self._epoch += 1
+                self._barge_in = active
+                if hasattr(self._detector, "set_barge_in"):
+                    self._detector.set_barge_in(active)
 
     def stop(self) -> None:
         self._stop.set()
-        self._active.clear()
+        self.pause()
         thread = self._thread
         if thread is not None:
             thread.join(timeout=2.0)
@@ -139,6 +146,7 @@ class WakeWordListener(QObject):
         sd = sounddevice()
         port_audio_err = getattr(sd, "PortAudioError", OSError)
         stream = None
+        last_epoch = None
         speech_tail_until = 0.0
         try:
             while not self._stop.is_set():
@@ -159,6 +167,13 @@ class WakeWordListener(QObject):
                     if stream is None:
                         return  # no microphone, nothing to wait for
 
+                with self._state_lock:
+                    epoch, interrupt = self._epoch, self._barge_in
+                if epoch != last_epoch:
+                    speech_tail_until = 0.0
+                    if hasattr(self._detector, "reset"):
+                        self._detector.reset()
+                    last_epoch = epoch
                 try:
                     frame, overflowed = stream.read(self._capture_samples)
                 except (OSError, port_audio_err) as exc:
@@ -176,12 +191,12 @@ class WakeWordListener(QObject):
                     frame.reshape(-1), self._capture_rate, self._detector.sample_rate
                 )
                 gained, stats = self._gain.apply(raw)
-                min_rms = 0.012 if self._barge_in else 0.004
+                min_rms = 0.012 if interrupt else 0.004
                 now = time.monotonic()
                 if stats.rms_after >= min_rms:
                     speech_tail_until = now + 1.2
                 # Keep feeding trailing silence after speech so Vosk finalizes the wake phrase.
-                if now <= speech_tail_until and self._detector.process(gained) and self._cooldown_passed():
+                if now <= speech_tail_until and self._detector.process(gained):
                     log.info(
                         "Wake word level before gain peak=%.4f rms=%.4f after peak=%.4f rms=%.4f gain=%.2f",
                         stats.peak_before,
@@ -191,7 +206,7 @@ class WakeWordListener(QObject):
                         stats.gain,
                     )
                     speech_tail_until = 0.0
-                    self._fire()
+                    self._detection.emit(epoch, interrupt)
         except Exception as exc:
             log.exception("Wake word listener stopped")
             self._report(f"wake word error: {exc}")
@@ -249,36 +264,21 @@ class WakeWordListener(QObject):
                     log.exception("Could not close the wake word stream")
         self._stream_closed.set()
 
-    def _cooldown_passed(self) -> bool:
-        now = time.monotonic()
-        if now - self._last_fired < self._settings.cooldown_s:
-            log.info("Ignoring wake word, still inside the %.1fs cooldown", self._settings.cooldown_s)
-            return False
-        self._last_fired = now
-        return True
-
-    # Back to the UI thread
-
-    def _fire(self) -> None:
-        if self._stop.is_set():
-            return
+    @pyqtSlot(int, bool)
+    def _deliver(self, epoch: int, interrupt: bool) -> None:
+        """Reject stale audio on the UI thread, before spending the cooldown."""
         with self._state_lock:
-            barge_in = self._barge_in
-        slot = "_emit_barge_in" if barge_in else "_emit_detected"
-        try:
-            QMetaObject.invokeMethod(self, slot, Qt.ConnectionType.QueuedConnection)
-        except RuntimeError:
-            return
-
-    @pyqtSlot()
-    def _emit_detected(self) -> None:
-        if not self._stop.is_set() and self._active.is_set():
-            self.detected.emit()
-
-    @pyqtSlot()
-    def _emit_barge_in(self) -> None:
-        if not self._stop.is_set() and self._active.is_set() and self._barge_in:
+            if (epoch != self._epoch or interrupt != self._barge_in or self._muted
+                    or self._stop.is_set() or not self._active.is_set()):
+                return
+            now = time.monotonic()
+            if now - self._last_fired[interrupt] < self._settings.cooldown_s:
+                return
+            self._last_fired[interrupt] = now
+        if interrupt:
             self.barge_in_detected.emit()
+        else:
+            self.detected.emit()
 
     def _report(self, message: str) -> None:
         if self._stop.is_set():

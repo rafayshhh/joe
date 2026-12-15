@@ -357,6 +357,30 @@ class UiTests(unittest.TestCase):
         tts.stop()
         self.assertGreater(tts._speech_generation, gen_before)
 
+    def test_discard_queued_wakes_and_allow_immediate_stop(self):
+        from joe.voice.wake_listener import WakeWordListener
+
+        app = _ensure_qapp()
+        wake = WakeWordListener(Config())
+        wake._active.set()  # No capture thread or microphone.
+        events = []
+        wake.detected.connect(lambda: events.append("wake"))
+        wake.barge_in_detected.connect(lambda: events.append("stop"))
+        wake._detection.emit(wake._epoch, False)
+        wake.pause()
+        wake._active.set()
+        app.processEvents()
+        self.assertEqual(events, [])
+        wake._detection.emit(wake._epoch, False)
+        wake._detection.emit(wake._epoch, False)
+        app.processEvents()
+        self.assertEqual(events, ["wake"])
+        wake.set_barge_in(True)
+        wake._detection.emit(wake._epoch, True)
+        app.processEvents()
+        self.assertEqual(events, ["wake", "stop"])
+        wake.stop()
+
     def test_wakeword_stop_only_accepted_in_barge_in_mode(self) -> None:
         from joe.core.config import Config, VoiceSettings, WakeWordSettings
         from joe.voice.wake_listener import WakeWordListener

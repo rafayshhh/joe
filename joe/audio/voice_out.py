@@ -231,6 +231,8 @@ class VoiceResponder(QObject):
 
     def may_echo_stop(self) -> bool:
         """Suppress acoustic stop when the synthesizer itself says that word."""
+        if self.timeline is None or self.timeline.position <= 0:
+            return False
         return bool(re.search(r"\bstop\b", self._current_text, re.IGNORECASE))
 
     def estimated_heard_text(self) -> str:

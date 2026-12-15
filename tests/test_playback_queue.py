@@ -104,6 +104,14 @@ class QueueTests(unittest.TestCase):
         self.assertFalse(v.timeline.cancelled)
         self.assertGreater(v.timeline.at(190)[1], 0)
 
+    def test_stop_during_buffering(self):
+        v = self.voice
+        v._current_text = "Please stop the timer."
+        v.timeline = None
+        self.assertFalse(VoiceResponder.may_echo_stop(v))
+        v.timeline = Mock(position=300)
+        self.assertTrue(VoiceResponder.may_echo_stop(v))
+
     def test_cancelled_files(self):
         v = self.voice
         with TemporaryDirectory() as tmp:

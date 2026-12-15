@@ -7,7 +7,7 @@ Joe brings a voice interface, local history and desktop actions into a draggable
 ## Using Joe
 
 - Say **Joe** or **Hey Joe**, or press F9 or Ctrl+Space. Use the tray for chat and settings.
-- Scroll over the portrait to resize it. Drag to reposition. Click to interrupt speech. With voice interruption enabled, “stop” or “Joe stop” can interrupt while speaking. Headphones help reduce false triggers.
+- Scroll over the portrait to resize it. Drag to reposition. Click to interrupt speech. With voice interruption enabled, “stop” or “Joe stop” can interrupt while speaking. Wake and stop use separate cooldowns. A spoken reply containing “stop” can suppress voice interruption during playback to limit self-echo. Click Joe in that case. Headphones help reduce false triggers.
 - Ask to open the dashboard, check system specs, or find a file. Hardware details depend on available Windows sensors.
 - Say “Joe, write for me” with an editor focused. Use “stop writing” to finish. Dictation uses Unicode keyboard events. Some applications reject simulated input.
 - Browser automation opens a separate Chromium window and reuses its tab. Avoid unsaved work in that tab. Quit Joe to close the automation session.
