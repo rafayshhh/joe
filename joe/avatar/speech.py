@@ -31,6 +31,7 @@ class Timeline:
     state: str = "buffering"
     cancelled: bool = False
     position: int = 0
+    estimated: bool = False
 
     def __post_init__(self):
         if self.duration < 0 or any(
@@ -63,6 +64,8 @@ class Timeline:
         start = self.times[i]
         end = self.times[i + 1] if i + 1 < len(self.times) else self.duration
         code = self.codes[start]
+        if code == 0:
+            return REST
         following = self.codes.get(end, 0)
         # Seal /p b m/ at onset and hold most of the interval. Rounding leads jaw.
         span = min(80, (end - start) * (0.30 if code in (0, 21) else 0.60))

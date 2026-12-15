@@ -15,6 +15,7 @@ import threading
 import time
 import wave
 from collections import OrderedDict
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,7 @@ from PyQt6.QtMultimedia import QAudioOutput, QMediaDevices, QMediaPlayer
 
 from joe.audio.local_voice import synthesize
 from joe.avatar.speech import REST, Timeline
+from joe.avatar.words import word_samples
 from joe.core.config import Config
 from joe.core.keys import GeminiKeyPool
 from joe.core.usage import UsageTracker, format_key_label
@@ -150,7 +152,7 @@ class VoiceResponder(QObject):
         self._clients: dict[str, object] = {}
         self._client_lock = threading.Lock()
         self._audio_cache: OrderedDict[tuple[str, ...], bytes] = OrderedDict()
-        self._edge_cache: OrderedDict[tuple[str, ...], tuple[bytes, list[float]]] = OrderedDict()
+        self._edge_cache: OrderedDict[tuple[str, ...], tuple[bytes, list[tuple[float, str]]]] = OrderedDict()
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(1)
         self._prefetch_pool = QThreadPool(self)
@@ -572,7 +574,7 @@ class VoiceResponder(QObject):
                 os.close(fd)
                 out = Path(name)
                 out.write_bytes(audio_bytes)
-                return out, list(env)
+                return out, env
 
         _, pitch = EDGE_PROSODY.get(emotion, EDGE_PROSODY["warm"])
         rate = edge_rate_for_speed(getattr(self._config.tts, "speed", 1.15), emotion)
@@ -582,7 +584,7 @@ class VoiceResponder(QObject):
             import edge_tts
 
             audio_buf = bytearray()
-            boundaries: list[tuple[float, float]] = []
+            boundaries: list[tuple[float, float, str]] = []
 
             async def _run() -> None:
                 try:
@@ -607,21 +609,21 @@ class VoiceResponder(QObject):
                     elif ctype == "WordBoundary":
                         offset_s = float(chunk.get("offset", 0)) / 10_000_000.0
                         dur_s = float(chunk.get("duration", 0)) / 10_000_000.0
-                        boundaries.append((offset_s, max(0.08, dur_s)))
+                        boundaries.append((offset_s, dur_s, str(chunk.get("text") or "")))
 
             asyncio.run(_run())
             if not audio_buf:
                 return None, []
 
+            env = word_samples(boundaries, self._env_fps)
             fd, name = tempfile.mkstemp(suffix=".mp3", prefix="joe_tts_")
             os.close(fd)
             out = Path(name)
             raw_bytes = bytes(audio_buf)
             out.write_bytes(raw_bytes)
-            env = _envelope_from_word_boundaries(boundaries, fps=self._env_fps)
             if len(text) <= 140:
                 with self._client_lock:
-                    self._edge_cache[cache_key] = (raw_bytes, list(env))
+                    self._edge_cache[cache_key] = (raw_bytes, env)
                     while len(self._edge_cache) > 48:
                         self._edge_cache.popitem(last=False)
             return out, env
@@ -718,8 +720,14 @@ class VoiceResponder(QObject):
             self._output.setDevice(device)
 
     def _load_source(self, path):
-        self.timeline = getattr(self._envelope, "timeline", None) or Timeline(
-            path, round(len(self._envelope)*1000/self._env_fps), self._speech_generation)
+        template = getattr(self._envelope, "timeline", None)
+        if template is None:
+            self.timeline = Timeline(path, round(len(self._envelope)*1000/self._env_fps),
+                                     self._speech_generation, estimated=True)
+        elif template.estimated:
+            self.timeline = replace(template, source=path, generation=self._speech_generation)
+        else:
+            self.timeline = template
         self._clock_position = 0
         self._clock_changed = time.monotonic()
         self._player.setSource(QUrl.fromLocalFile(str(path)))
@@ -910,23 +918,6 @@ def _mouth_shape_from_rms(rms: float) -> str:
     if rms < 0.68:
         return "o"
     return "wide"
-
-
-def _envelope_from_word_boundaries(boundaries: list[tuple[float, float]], fps: int = 75) -> list[tuple[float, str]]:
-    """Synthesize a smooth 75 FPS (level, mouth_shape) envelope from Edge TTS WordBoundary timings."""
-    if not boundaries:
-        return []
-    total_s = max(off + dur for off, dur in boundaries) + 0.1
-    n_frames = max(1, int(total_s * fps))
-    env = np.zeros(n_frames, dtype=np.float32)
-    for off, dur in boundaries:
-        start = max(0, int(off * fps))
-        end = min(n_frames, max(start + 1, int((off + dur) * fps)))
-        span = end - start
-        if span > 0:
-            t = np.linspace(0.0, np.pi, span, dtype=np.float32)
-            env[start:end] = np.maximum(env[start:end], 0.35 + 0.65 * np.sin(t))
-    return [(round(float(v), 3), _mouth_shape_from_rms(float(v))) for v in env]
 
 
 def _compute_pcm_envelope(pcm_bytes: bytes, sample_rate: int = 24000, fps: int = 75) -> list[tuple[float, str]]:

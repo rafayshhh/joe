@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from joe.avatar.speech import REST, Samples, Timeline
+from joe.avatar.words import word_samples
 
 
 class TimelineTests(unittest.TestCase):
@@ -22,6 +23,25 @@ class TimelineTests(unittest.TestCase):
         self.assertIs(Samples(line, 75).timeline, line)
         line.cancel()
         self.assertEqual(line.sample(3, 130, "playing"), REST)
+
+    def test_word_estimates(self):
+        line = word_samples(
+            [
+                (0.1, 0.3, "moon"),
+                (0.6, 0.4, "five"),
+                (1.2, 0.2, "باب"),
+                (1.4, 0.08, "पी"),
+            ],
+            75,
+        ).timeline
+        self.assertTrue(line.estimated)
+        self.assertEqual(line.at(100), REST)
+        self.assertGreater(line.at(204)[1], 0.8)
+        self.assertEqual(line.at(598), REST)
+        self.assertEqual(line.at(600)[3], 1)
+        self.assertEqual(line.at(1200), REST)
+        self.assertEqual(line.at(1400), REST)
+        self.assertEqual(line.at(1480), REST)
 
     def test_invalid_cues(self):
         with self.assertRaises(ValueError):

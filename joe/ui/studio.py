@@ -347,7 +347,7 @@ class HologramStudio(QWidget):
         self.meter.setText(f"{rate:.1f} paints/s   ·   {w.cost:.2f} ms/paint")
         if self.current and self.current.timeline:
             track = self.current.timeline
-            kind = "Visemes" if track.cues else "Estimate"
+            kind = "Estimate" if track.estimated else "Visemes"
             self.status.setText(
                 f"{kind}   /   {track.position} of {track.duration} ms   /   {track.state}"
             )

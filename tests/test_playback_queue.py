@@ -91,6 +91,19 @@ class QueueTests(unittest.TestCase):
         v.failed.emit.assert_called_once()
         v.finished.emit.assert_called_once()
 
+    def test_replay_gets_independent_estimated_clock(self):
+        from joe.avatar.words import word_samples
+
+        v = self.voice
+        v._envelope = word_samples([(0, 0.25, "blue")], 75)
+        VoiceResponder._load_source(v, Path("one.mp3"))
+        v.timeline.cancel()
+        v._speech_generation += 1
+        VoiceResponder._load_source(v, Path("two.mp3"))
+        self.assertEqual(v.timeline.generation, 5)
+        self.assertFalse(v.timeline.cancelled)
+        self.assertGreater(v.timeline.at(190)[1], 0)
+
     def test_cancelled_files(self):
         v = self.voice
         with TemporaryDirectory() as tmp:
