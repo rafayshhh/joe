@@ -1,20 +1,33 @@
 # Joe · Windows desktop companion
 
-This branch still runs the **Ana** application. Use its existing launcher and wake word. The separate [Joe face timing lab](FACE_LAB.md) demonstrates offline speech animation with an original diagnostic rig.
+Joe brings a voice interface, local history and desktop actions into a draggable Qt window. The current Windows development build includes an original portrait renderer, optional speech services and a separate timing lab. Start with the [installation guide](SETUP_GUIDE.md).
 
-## Getting started
+![Neutral character texture](assets/portrait/neutral.png)
 
-Follow the [Windows installation guide](SETUP_GUIDE.md). Press F9 to speak, try “Open dashboard” and check the selected input device if recognition fails. Close the application from the tray. Review actions before executing them, especially those involving files, the screen or external services.
+## Using Joe
 
-## What the application includes
+- Say **Joe** or **Hey Joe**, or press F9 or Ctrl+Space. Use the tray for chat and settings.
+- Scroll over the portrait to resize it. Drag to reposition. Click to interrupt speech. With voice interruption enabled, “stop” or “Joe stop” can interrupt while speaking. Headphones help reduce false triggers.
+- Ask to open the dashboard, check system specs, or find a file. Hardware details depend on available Windows sensors.
+- Say “Joe, write for me” with an editor focused. Use “stop writing” to finish. Dictation uses Unicode keyboard events. Some applications reject simulated input.
+- Browser automation opens a separate Chromium window and reuses its tab. Avoid unsaved work in that tab. Quit Joe to close the automation session.
 
-- A draggable Qt overlay, chat interface, dashboard and local history.
-- Voice input, speech playback, dictation and an offline command parser.
-- Application launching, media commands, browser automation, file organization and undo support for selected operations.
-- Hardware information and forensic inspection tools. Missing sensors or permissions can limit results. Metadata removal and file conversion can write files.
+## Face and voice
 
-## Architecture and privacy
+The [original texture and calibration](assets/portrait/README.md) drive a shallow facial surface with gaze, breathing, blinking and speech controls. This frontal prototype has limited head rotation and approximate eyelid and lip motion. The mouth interior is procedural. Set the JOE_RENDERER environment variable to legacy for the fallback renderer. Old portrait packs are optional and excluded from this distribution.
 
-[main.py](main.py) starts [the application](ana/app.py). Qt signals connect the overlay and voice listeners to the [command runner](ana/core/runner.py). The [brain](ana/core/brain.py) selects a conversational response or a registered [action](ana/actions/__init__.py). Speech synthesis drives an audio-reactive overlay.
+Edge Ryan is the default online voice. Select **sapi** in Settings and restart for local English synthesis with timed visemes from a compatible Windows desktop voice. Other speech sources use approximate mouth motion. Gemini speech requires separate cloud access.
 
-Provider requests may include conversation context, audio or screen content. Model access, pricing and quotas depend on the provider. Review fallback settings before adding keys. Logs and history can contain sensitive text. Keep them private. A missing key file does not guarantee offline operation.
+Generate an offline review clip with `.\.venv\Scripts\python.exe tools\portrait_review.py`. The file is written to logs/portrait/portrait.mp4. Use --stdin to supply a sentence through standard input. The older [face timing lab](FACE_LAB.md) remains available for comparison.
+
+## Architecture and limitations
+
+[main.py](main.py) starts the [Qt application](joe/app.py). The [runner](joe/core/runner.py) connects the [brain](joe/core/brain.py) to the [action registry](joe/actions/__init__.py). The [voice worker](joe/audio/voice_out.py) sends playback-driven controls to the [portrait compositor](joe/avatar/widget.py).
+
+Conversation providers include Gemini, OpenAI, Anthropic, Groq, NVIDIA, OpenRouter and local Ollama. Configure the model for your selected provider. Availability and pricing vary. Cross-provider text retries require an explicit fallback list. Image input currently requires Gemini.
+
+File inspection supports hashes, signatures, entropy, timestamps and local reports. Recompute hashes for files larger than 16 MiB if inspected with earlier builds. Forensic reports can contain private data. File conversion, organization and metadata removal can change files. Use copies for testing.
+
+## Verification
+
+Run `.\.venv\Scripts\python.exe tools\check_offline.py` for unit tests. It blocks common Python network calls and disables dotenv loading. It does not isolate native OS operations. Device, cloud and real-world desktop behavior require separate testing.

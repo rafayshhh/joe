@@ -1,7 +1,6 @@
-# Windows installation
+# Install Joe on Windows
 
-1. Install [Python 3.12 for Windows](https://www.python.org/downloads/windows/) with the Python launcher. Open PowerShell in the extracted project directory.
-2. Create the virtual environment and install packages as a standard user.
+Use a standard Windows account and Python 3.12. Open PowerShell in the folder containing main.py.
 
 ```powershell
 py -3.12 -m venv .venv
@@ -9,8 +8,19 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-3. If you use browser automation, install its browser with `.\.venv\Scripts\python.exe -m playwright install chromium`.
-4. Review config.json and .env.example. Put only approved service credentials in a private .env file. Check cloud speech, transcript logging and fallback choices before speaking. Model downloads and some services require internet access.
-5. Start with `.\.venv\Scripts\python.exe main.py` or double-click **4_run_ana.bat**. Use F9 for push-to-talk. Grant microphone permission only for voice use. Screen capture and clipboard operations can expose private data.
+For optional browser automation, run `.\.venv\Scripts\python.exe -m playwright install chromium`.
 
-If startup fails, inspect logs locally. Remove private information before sharing diagnostics. For a separate local rendering test, see the [face timing lab](FACE_LAB.md).
+## Before launch
+
+1. Review config.json. To use cloud chat, copy .env.example to .env only if .env does not already exist. Fill in keys for approved services. Keep this file private.
+2. Choose a matching provider and model under llm. Leave fallback_providers empty to avoid automatic cross-provider text retries. Do not send credentials to an untrusted compatible endpoint.
+3. Check voice and microphone settings. Online recognition and synthesis can send recordings or text to a service. The local wake model may need an initial download. SAPI timing requires Windows PowerShell 5.1, System.Speech and a US English desktop voice with viseme support.
+4. Run `.\.venv\Scripts\python.exe main.py` or double-click **4_run_joe.bat**. Open the tray menu for settings. Restart after changing audio or provider settings.
+
+## Privacy and troubleshooting
+
+Transcript logging defaults to off. Local history, memory, forensic reports and other diagnostics can still contain sensitive data. Keep logs private. Review operations involving the screen, files or browser before allowing them. Missing credentials alone do not guarantee offline use.
+
+If speech is unavailable, check Windows microphone access and the selected input and output devices. Test with F9. If the portrait fails validation, restore the matching assets/portrait files. Use the [face lab](FACE_LAB.md) to isolate speech timing problems.
+
+For existing installations, back up .env, config.json and logs before updating. Keep the old database under logs/ana_history.db for the existing history migration. Verify the new archive before removing any backups. See [usage and limitations](README.md).
