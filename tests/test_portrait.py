@@ -38,9 +38,12 @@ class PortraitTests(unittest.TestCase):
 
     def test_scaled_and_repositioned_v2(self):
         old = Portrait.load(ROOT)
-        rig = old.anchors | dict(
-            version=2, size=627, texture="smaller.png", lip_width=87
-        )
+        rig = old.anchors | {
+            "version": 2,
+            "size": 627,
+            "texture": "smaller.png",
+            "lip_width": 87,
+        }
 
         def shift(pair):
             return [pair[0] // 2, pair[1] // 2 + 65]

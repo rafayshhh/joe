@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -25,6 +26,34 @@ class PixelTests(unittest.TestCase):
                 (path / "rig.json").write_text(json.dumps(rig | change))
                 with self.assertRaises(ValueError):
                     Portrait.load(path)
+
+    def test_empty_head_or_opaque_backdrop(self):
+        from PyQt6.QtCore import QRect
+        from PyQt6.QtGui import QColor, QPainter
+
+        pack = Portrait.load(PACK)
+        n = pack.anchors["size"]
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            path = folder / pack.anchors["texture"]
+            for cell in (0, 1):
+                for color in (0, 0xFF112233):
+                    frame = pack.image.copy()
+                    painter = QPainter(frame)
+                    painter.setCompositionMode(
+                        QPainter.CompositionMode.CompositionMode_Source
+                    )
+                    painter.fillRect(QRect(cell * n, 0, n, n), QColor.fromRgba(color))
+                    painter.end()
+                    frame.setPixel(cell * n, 0, 0)
+                    frame.setPixel(cell * n + n - 1, 0, 0)
+                    self.assertTrue(frame.save(str(path)))
+                    rig = pack.anchors | {
+                        "sha256": hashlib.sha256(path.read_bytes()).hexdigest()
+                    }
+                    (folder / "rig.json").write_text(json.dumps(rig))
+                    with self.assertRaisesRegex(ValueError, "visible layer"):
+                        Portrait.load(folder)
 
     def test_layers(self):
         face = PixelSurface(Portrait.load(PACK))

@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from PyQt6.QtCore import QBuffer, QIODevice, QSize
 from PyQt6.QtGui import QImage, QImageReader
 
@@ -77,7 +78,10 @@ class Portrait:
         path = folder / "rig.json"
         if path.is_symlink() or path.stat().st_size > 8192:
             raise ValueError("Unsupported manifest")
-        rig = json.loads(path.read_text("utf8"))
+        try:
+            rig = json.loads(path.read_text("utf8"))
+        except RecursionError as exc:
+            raise ValueError("Manifest nested too deeply") from exc
         expected = _validate(rig)
         texture = folder / rig["texture"]
         if texture.is_symlink() or texture.stat().st_size > 12_000_000:
@@ -95,10 +99,16 @@ class Portrait:
         image = reader.read()
         if image.isNull() or not image.hasAlphaChannel():
             raise ValueError("Expected alpha portrait")
-        for x in range(0, expected.width(), rig["size"]):
-            if (
-                image.pixelColor(x, 0).alpha()
-                or image.pixelColor(x + rig["size"] - 1, 0).alpha()
-            ):
+        # Validate each cell separately. An RGBA file may still be empty
+        # or contain a solid backdrop with just two transparent corners.
+        mask = image.convertToFormat(QImage.Format.Format_Alpha8)
+        alpha = np.frombuffer(mask.constBits().asstring(mask.sizeInBytes()), np.uint8)
+        alpha = alpha.reshape(mask.height(), mask.bytesPerLine())
+        n = rig["size"]
+        for x in range(0, expected.width(), n):
+            cell = alpha[:, x : x + n]
+            if not cell.any() or np.count_nonzero(cell == 0) < n * n // 100:
+                raise ValueError("Expected visible layer with transparent surround")
+            if cell[0, 0] or cell[0, -1]:
                 raise ValueError("Expected transparent surround")
         return cls(image, rig)
