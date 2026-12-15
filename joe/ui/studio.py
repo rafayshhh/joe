@@ -338,9 +338,8 @@ class HologramStudio(QWidget):
             self.meter.clear()
             return
         if w.settings.cursor_tracking:
-            w.set_cursor_offset(
-                (QCursor.pos().x() - w.mapToGlobal(w.rect().center()).x()) / 380, 0
-            )
+            offset = QCursor.pos() - w.mapToGlobal(w.rect().center())
+            w.set_cursor_offset(offset.x() / 380, offset.y() / 380)
         now = time.monotonic()
         rate = (w.frames - self.frames) / (now - self.since)
         self.frames, self.since = w.frames, now

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from joe.avatar.assets import Portrait
-from joe.avatar.motion import Pose
+from joe.avatar.motion import Mode, Motion, Pose
 from joe.avatar.pixel import PixelSurface
 from joe.avatar.speech import target
 
@@ -54,6 +54,31 @@ class PixelTests(unittest.TestCase):
                     (folder / "rig.json").write_text(json.dumps(rig))
                     with self.assertRaisesRegex(ValueError, "visible layer"):
                         Portrait.load(folder)
+
+    def test_attention_and_recovery(self):
+        surface = PixelSurface(Portrait.load(PACK))
+        motion = Motion(11)
+        motion.mode = Mode.THINKING
+        for i in range(1, 16):
+            pose = motion.step(i / 30, target(0))
+        self.assertLess(pose.gaze_y, -0.8)
+        self.assertGreater(abs(pose.tilt), 1)
+        neutral = surface.render(Pose())
+        for angle in (-2, 2):
+            turned = surface.render(Pose(tilt=angle))
+            self.assertNotEqual(neutral, turned)
+            self.assertEqual(turned.copy(0, 96, 120, 24), neutral.copy(0, 96, 120, 24))
+        self.assertEqual(
+            surface.render(Pose(blink=1, gaze_y=-1)),
+            surface.render(Pose(blink=1, gaze_y=1)),
+        )
+        motion.mode = Mode.LISTENING
+        for i in range(16, 40):
+            motion.step(i / 30, target(0))
+        self.assertAlmostEqual(pose.gaze_y, 0, places=2)
+        self.assertAlmostEqual(pose.tilt, 0, places=1)
+        motion.mode = Mode.SKEPTICAL
+        self.assertEqual(motion.step(1.5, target(0), True).tilt, 0)
 
     def test_layers(self):
         face = PixelSurface(Portrait.load(PACK))

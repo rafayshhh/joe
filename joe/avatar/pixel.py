@@ -42,7 +42,8 @@ class PixelSurface:
         smile = round(p.smile * 2 * s)
         teeth = round(max(p.contact, min(1, p.jaw * 2 + p.spread)) * (1 - p.round) * s)
         eyes = tuple(self._eye_pose(p, i) for i in range(2))
-        key = dx, dy, shoulder, drop, height, width, smile, teeth, eyes
+        tilt = round(max(-2, min(2, p.tilt)))
+        key = dx, dy, tilt, shoulder, drop, height, width, smile, teeth, eyes
         if key == self.last_key:
             return QImage(self.frame)
         frame = QImage(n, n, QImage.Format.Format_ARGB32_Premultiplied)
@@ -57,6 +58,12 @@ class PixelSurface:
                     QRect(0, n - 1, n, 1),
                 )
             q.translate(dx, dy)
+            if tilt:
+                # Fixed whole-degree steps avoid shimmer between gestures.
+                cx, cy = r["nose"]
+                q.translate(cx, cy)
+                q.rotate(tilt)
+                q.translate(-cx, -cy)
             seam = my + 1
             q.drawImage(0, 0, self.head, 0, 0, n, seam)
             if drop:
@@ -80,9 +87,10 @@ class PixelSurface:
             round((p.brow * (3 if i else 2) + (2 if i else -2) * p.asymmetry) * s),
             openness,
             round(max(-1.45, min(1.45, p.gaze * 0.31)) * s),
+            round(p.gaze_y * s),
         )
 
-    def _eye(self, q, i, lift, opening, gaze):
+    def _eye(self, q, i, lift, opening, gaze, vertical):
         x, y = self.rig["eyes"][i]
         w = self.rig["eye_width"]
         s = max(1, round(self.scale))
@@ -103,9 +111,9 @@ class PixelSurface:
             q.setClipRect(left + s, lid, w - 2 * s, opening)
             q.fillRect(left, lid, w, opening, SHADE)
             q.fillRect(left, lid + s, w, opening, WHITE)
-            q.fillRect(gaze - 2 * s, -4 * s, 4 * s, 6 * s, IRIS)
-            q.fillRect(gaze - s, -4 * s, 2 * s, 5 * s, INK)
-            q.fillRect(gaze - s if not i else gaze, -s, s, s, WHITE)
+            q.fillRect(gaze - 2 * s, -3 * s + vertical, 4 * s, 4 * s, IRIS)
+            q.fillRect(gaze - s, -3 * s + vertical, 2 * s, 4 * s, INK)
+            q.fillRect(gaze - s if not i else gaze, -s + vertical, s, s, WHITE)
             q.setClipping(False)
         q.fillRect(left, lid - s, w, s, INK)
         q.fillRect(left - s, lid, 2 * s, s, INK)

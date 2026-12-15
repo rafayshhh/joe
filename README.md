@@ -18,7 +18,7 @@ Open **Dashboard → Hologram Studio**. Choose an expression under the preview. 
 
 ## Face and voice
 
-Joe uses an original transparent pixel character by default. The head, shoulders, eyes, brows, jaw and lips respond to attention and playback. Use 240 or 360 px for integer scaling at 100% display scale. Movement is stepped at this resolution, with small head shifts and a frontal gaze. Set `hologram.avatar` to `portrait` in config.json for the alternate renderer.
+Joe uses an original transparent pixel character by default. The head, shoulders, eyes, brows, jaw and lips respond to attention and playback. Use 240 or 360 px for integer scaling at 100% display scale. Movement is stepped at this resolution, with small head shifts, one- or two-degree tilts and horizontal and vertical glances. Set `hologram.avatar` to `portrait` in config.json for the alternate renderer.
 
 The [original texture and calibration](assets/portrait/README.md) drive a shallow facial surface with gaze, breathing, blinking and speech controls. This frontal prototype has limited head rotation and approximate eyelid and lip motion. The mouth interior is procedural. Set the JOE_RENDERER environment variable to legacy for the fallback renderer. Old portrait packs are optional and excluded from this distribution.
 

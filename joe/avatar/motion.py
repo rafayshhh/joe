@@ -60,6 +60,8 @@ class Pose:
     spread: float = 0
     contact: float = 0
     asymmetry: float = 0
+    tilt: float = 0
+    gaze_y: float = 0
 
 
 class Motion:
@@ -71,7 +73,9 @@ class Motion:
         self.previous = self.next_shift = self.next_blink = 0
         self.blink_at = -1
         self.aim = self.turn = 0
-        self.cursor = 0
+        self.cursor = self.cursor_y = 0
+        self.last_mode = self.mode
+        self.entered = 0
         self.gesture = -1
         self.next_nod = 0
         self.blink_depth = 1
@@ -86,6 +90,12 @@ class Motion:
     def step(self, t, mouth, reduced=False):
         dt = max(0, min(t - self.previous, 0.1))
         self.previous = t
+        if self.mode != self.last_mode:
+            self.entered = t
+            self.last_mode = self.mode
+            if self.mode in (Mode.WAKING, Mode.LISTENING):
+                self.gesture = t
+                self.next_nod = t + self.rng.uniform(3.7, 8.8)
         if t >= self.next_shift:
             self.next_shift = t + self.rng.uniform(1.4, 4.8)
             self.aim = self.rng.uniform(-5, 5)
@@ -119,9 +129,25 @@ class Motion:
             Mode.CONFUSED: -0.7,
             Mode.CONCERNED: -0.3,
         }.get(attitude, 0)
-        if self.mode == Mode.THINKING:
-            self.aim = 4 if self.aim >= 0 else -4
-        cursor = self.cursor if t < self.peek_until and attention < 0.8 else 0
+        peek = t < self.peek_until and attention < 0.8
+        cursor = self.cursor if peek else 0
+        aim = self.aim
+        looking_up = self.mode == Mode.THINKING and t - self.entered < 2.4
+        if looking_up:
+            aim = 4 if aim >= 0 else -4
+            cursor = 0
+        vertical = -1 if looking_up else self.cursor_y if peek else 0
+        # Hold a small tilt during an expressive beat. Let gaze lead the head.
+        tilt = {
+            Mode.CURIOUS: 2,
+            Mode.SKEPTICAL: -2,
+            Mode.CONFUSED: -2,
+            Mode.CONCERNED: 1.5,
+        }.get(attitude, 0)
+        if looking_up:
+            tilt = 1.5 if aim > 0 else -1.5
+        if self.mode == Mode.SPEAKING and attitude == self.mode:
+            tilt = 1.4 if self.turn > 0.018 else -1.4 if self.turn < -0.018 else 0
         k = 1 - math.exp(-dt * 5)
         p.asymmetry += (asymmetry - p.asymmetry) * k
         p.brow += (brow - p.brow) * k
@@ -129,11 +155,13 @@ class Motion:
         nod = math.exp(-(((t - self.gesture - 0.19) / 0.125) ** 2))
         p.yaw += (self.turn * (1 - 0.7 * attention) + cursor * 0.017 - p.yaw) * k
         p.pitch += (0.019 * attention - 0.045 * nod * self.gestures - p.pitch) * k
-        p.gaze += (self.aim * (1 - 0.85 * attention) + cursor * 5 - p.gaze) * (
+        p.tilt += (tilt * self.gestures - p.tilt) * k
+        p.gaze_y += (vertical - p.gaze_y) * (1 - math.exp(-dt * 14))
+        p.gaze += (aim * (1 - 0.85 * attention) + cursor * 5 - p.gaze) * (
             1 - math.exp(-dt * 16)
         )
         p.breath = self.breathing * 3.2 * math.sin(1.37 * t + 0.22 * math.sin(0.56 * t))
         if reduced:
-            p.yaw = p.pitch = p.gaze = p.breath = 0
+            p.yaw = p.pitch = p.gaze = p.gaze_y = p.breath = p.tilt = 0
         p.jaw, p.round, p.spread, p.contact = mouth
         return p

@@ -78,7 +78,7 @@ class PortraitWidget(QWidget):
         self.motion.breathing = settings.breathing
         self.motion.gestures = settings.gestures
         if not settings.cursor_tracking:
-            self.motion.cursor = 0
+            self.motion.cursor = self.motion.cursor_y = 0
         limit = {"high": 60, "low": 18}.get(settings.quality, 30)
         self.interval = round(1000 / max(1, min(limit, settings.fps)))
         self.timer.setInterval(self.interval)
@@ -136,6 +136,7 @@ class PortraitWidget(QWidget):
 
     def set_cursor_offset(self, x, y):
         self.motion.cursor = max(-1.0, min(1.0, x))
+        self.motion.cursor_y = max(-1.0, min(1.0, y))
 
     def set_hovered(self, active):
         self.hovered = active
@@ -143,7 +144,7 @@ class PortraitWidget(QWidget):
     def set_dragging(self, active):
         self.dragging = active
         if not active:
-            self.motion.cursor = 0
+            self.motion.cursor = self.motion.cursor_y = 0
 
     def set_drag_velocity(self, speed):
         self.motion.cursor = max(-1.0, min(1.0, speed / 35))
